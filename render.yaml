@@ -1,0 +1,31 @@
+# ══════════════════════════════════════════════════════════════════════
+#  Blueprint Render — https://render.com/docs/blueprint-spec
+# ══════════════════════════════════════════════════════════════════════
+#  Streamlit n'est PAS une application WSGI/ASGI : la détection automatique
+#  de Render/Vercel cherche une variable `app`/`application`/`handler` et
+#  échoue (PYTHON_ENTRYPOINT_NOT_FOUND). La commande de démarrage explicite
+#  ci-dessous est la correction — pas une variable `app` bidon dans app.py.
+#
+#  Création du service : dashboard Render → New → Blueprint → ce dépôt.
+#  Le plan gratuit (512 Mo) peut manquer de mémoire avec torch chargé :
+#  passer au plan starter si le service redémarre en boucle (OOM).
+
+services:
+  - type: web
+    name: ms-transformer-zday
+    runtime: python
+    plan: free
+    # torch depuis l'index CPU : la roue PyPI Linux embarque les
+    # bibliothèques CUDA (~2,5 Go) inutiles ici et risque de faire
+    # échouer le build. La roue CPU est installée en premier, puis
+    # requirements.txt (torch y est déjà satisfait, non réinstallé).
+    buildCommand: >-
+      pip install --upgrade pip
+      && pip install torch --index-url https://download.pytorch.org/whl/cpu
+      && pip install -r requirements.txt
+    startCommand: >-
+      streamlit run app.py
+      --server.port $PORT
+      --server.address 0.0.0.0
+      --server.headless true
+    healthCheckPath: /_stcore/health

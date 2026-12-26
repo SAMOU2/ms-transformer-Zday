@@ -1,0 +1,12 @@
+# Dépendances de l'API Vercel (vercel/api/index.py) — versions vérifiées
+# lors du test local (Python 3.11/3.12, uvicorn local uniquement ; Vercel
+# exécute l'ASGI nativement, uvicorn n'est pas nécessaire en production).
+#
+# Volontairement SANS torch, streamlit, matplotlib ni pyarrow : le détecteur
+# retenu (gradient boosting) n'en a pas besoin, et torch dépasserait la limite
+# de taille des fonctions Vercel. Voir vercel/README.md.
+fastapi==0.168.5
+numpy==2.4.6
+scikit-learn==1.9.1
+joblib==1.6.0
+pandas==3.1.2

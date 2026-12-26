@@ -37,6 +37,19 @@ data/processed_600k_copy/
 data/processed/*.npy
 data/processed/demo_sample.csv
 
+# Exceptions — déploiement en ligne.
+# L'interface vérifie au démarrage que X_test.npy et y_test.npy existent et
+# correspondent au modèle, sinon elle s'arrête (contrôle de cohérence,
+# app.py) : un clone frais doit donc les trouver pour être déployable.
+# Les produire localement avec `py 01_data_preparation.py`, puis les
+# committer (voir README §7, « Déploiement en ligne »).
+!data/processed/X_test.npy
+!data/processed/y_test.npy
+# Lot de 20 000 flux prêt à téléverser dans l'onglet Démonstration —
+# facultatif en ligne, mais il rend la démo « Importer un fichier »
+# utilisable sans préparer de CSV.
+!data/processed/demo_sample.csv
+
 # Le descriptif du jeu et la liste des familles Zero-Day pèsent
 # quelques Ko et documentent le protocole : on les garde.
 !data/processed/meta.json
