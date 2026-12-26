@@ -1,0 +1,32 @@
+# Point d'entrée Vercel — l'adaptateur du dossier vercel/.
+#
+# Vercel construit depuis la racine du dépôt et y trouve app.py (interface
+# Streamlit), qui n'exporte pas de variable `app` → PYTHON_ENTRYPOINT_NOT_FOUND.
+# Cette table lui indique explicitement l'ASGI app de l'adaptateur, exactement
+# comme le suggère le message d'erreur de Vercel :
+#     [tool.vercel] entrypoint = "vercel.api.index:app"
+#
+# Les dépendances listées ici sont celles de l'API (identiques à
+# vercel/requirements.txt) — PAS celles de app.py : torch et streamlit
+# alourdiraient inutilement le bundle (limite des fonctions Vercel).
+#
+# Les autres hébergements ne sont pas affectés : Streamlit Community Cloud
+# lit requirements.txt (prioritaire sur pyproject.toml dans son ordre de
+# détection) et Render exécute `pip install -r requirements.txt`
+# explicitement (render.yaml).
+
+[tool.vercel]
+entrypoint = "vercel.api.index:app"
+
+[project]
+name = "ms-transformer-zday"
+version = "0.1.0"
+description = "Détection d'intrusions Zero-Day — adaptateur Vercel du détecteur retenu"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.5",
+    "numpy==2.4.6",
+    "scikit-learn==1.9.1",
+    "joblib==1.6.0",
+    "pandas==3.1.2",
+]

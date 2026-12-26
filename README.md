@@ -673,10 +673,15 @@ fichiers statiques. Le dossier `vercel/` est un **adaptateur** : une API
 prétraitement que `app.py`, et une page (`public/index.html`) qui lit les
 résultats publiés dans `public/results/` — aucun chiffre n'est écrit en dur.
 
-Mise en route : importer le dépôt sur Vercel, puis **Settings → General →
-Root Directory → `vercel`** (étape indispensable : sans elle, Vercel voit
-`app.py` à la racine et recommence à échouer). Détails, limites et
-rafraîchissement des copies : `vercel/README.md`.
+Mise en route : importer le dépôt sur Vercel et déployer — **aucun réglage
+dans le dashboard n'est nécessaire**. Le `pyproject.toml` à la racine pointe
+explicitement l'adaptateur (`[tool.vercel] entrypoint =
+"vercel.api.index:app"`, la correction suggérée par le message d'erreur de
+Vercel), liste les dépendances de l'API et `.vercelignore` exclut du bundle
+l'interface Streamlit et les données volumineuses. Alternative :
+*Settings → General → Root Directory → `vercel`* pour servir `public/`
+depuis le CDN. Détails, limites et rafraîchissement des copies :
+`vercel/README.md`.
 
 Ce que l'adaptateur ne fait pas : l'interface complète (parcours en étapes,
 rejeu, comparaison live des trois détecteurs) reste sur Community Cloud ou

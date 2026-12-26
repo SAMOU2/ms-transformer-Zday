@@ -13,11 +13,32 @@ qui présente les résultats publiés.
 
 ## Déploiement
 
+**Aucun réglage dans le dashboard n'est nécessaire.** Le `pyproject.toml` à
+la racine du dépôt pointe explicitement l'adaptateur :
+
+```toml
+[tool.vercel]
+entrypoint = "vercel.api.index:app"
+```
+
+C'est exactement la correction suggérée par le message d'erreur de Vercel
+(`PYTHON_ENTRYPOINT_NOT_FOUND` : il trouve `app.py` à la racine, qui n'exporte
+pas `app`, et signale `vercel/api/index.py` comme point d'entrée potentiel).
+Les dépendances de l'API sont listées dans le même `pyproject.toml` (pas
+celles de `app.py` : torch dépasserait la limite des fonctions), et
+`.vercelignore` exclut du bundle l'interface Streamlit, le pipeline et les
+données volumineuses.
+
 1. Vercel → *Add New* → *Project* → importer `SAMOU2/ms-transformer-Zday`.
-2. **Settings → General → Root Directory → `vercel`** (étape indispensable :
-   sans elle, Vercel voit `app.py` à la racine et recommence à échouer).
-3. *Deploy*. Aucun framework à choisir : Vercel détecte Python
-   (`api/index.py` + `requirements.txt`) et sert `public/` depuis le CDN.
+2. *Deploy*. Vercel lit `pyproject.toml`, installe les dépendances de
+   l'API et sert la page via la fonction (le montage `StaticFiles` de
+   `api/index.py`).
+
+**Alternative** : *Settings → General → Root Directory → `vercel`* isole le
+projet sur ce dossier — Vercel détecte alors `api/index.py` tout seul, lit
+`requirements.txt` et `.python-version` ici, et sert `public/` depuis le CDN
+au lieu de la fonction. Les deux modes fonctionnent ; le premier ne demande
+aucune action manuelle.
 
 ## Ce qui fonctionne en ligne
 
