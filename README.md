@@ -605,6 +605,65 @@ mesuré quand elle existe, et son absence est signalée comme « non mesurable �
 L'évaluation affiche systématiquement l'**audit de baselines triviales** avant tout
 commentaire de résultat. Ce n'est pas optionnel : un score sans baseline ne veut rien dire.
 
+### Déploiement en ligne
+
+**Vercel ne peut pas héberger cette interface.** Son constructeur Python
+(`@vercel/python`) voit `app.py` + `requirements.txt` et attend une fonction
+serverless exportant `app`, `application` ou `handler` — d'où l'erreur
+`PYTHON_ENTRYPOINT_NOT_FOUND`. Streamlit est un serveur persistant avec
+WebSocket : il ne s'exécute pas en fonction serverless. Ajouter une variable
+`app = …` bidon ferait passer le build au vert, mais l'interface resterait
+inatteignable — ce n'est pas une solution.
+
+Deux hébergements conviennent sans réécrire l'interface :
+
+| | Streamlit Community Cloud | Render |
+|---|---|---|
+| Coût | gratuit | gratuit (512 Mo, s'éteint après 15 min d'inactivité) |
+| Fichier de configuration | aucun | `render.yaml` (fourni) |
+| Mise en route | [share.streamlit.io](https://share.streamlit.io) → *New app* → dépôt, branche, chemin `app.py` | dashboard → *New* → *Blueprint* → ce dépôt |
+
+**Deux fichiers de données sont obligatoires avant le premier déploiement.**
+L'interface vérifie au démarrage que `data/processed/X_test.npy` et
+`y_test.npy` existent et correspondent au modèle ; sinon elle s'arrête avec
+un message explicite. Ces fichiers sont exclus de Git par défaut
+(`.gitignore`, ~45 Mo) : il faut les copier depuis la machine où
+`01_data_preparation.py` a été exécuté, puis les committer — les exceptions
+du `.gitignore` sont déjà prévues :
+
+```bash
+cp <machine-locale>/data/processed/X_test.npy data/processed/
+cp <machine-locale>/data/processed/y_test.npy data/processed/
+git add data/processed/X_test.npy data/processed/y_test.npy
+git commit -m "Données de démonstration pour le déploiement en ligne"
+git push
+```
+
+`data/processed/demo_sample.csv` (lot de 20 000 flux prêt à téléverser dans
+l'onglet Démonstration) suit le même principe ; il est facultatif mais rend
+le mode « Importer un fichier » utilisable sans préparer de CSV.
+
+Deux fichiers de modèle facultatifs complètent l'onglet Comparaison :
+`models/features_maha.npz` (détecteur one-class) et `models/mahalanobis.npz`
+(score du MS-Transformer). Sans eux, les lignes correspondantes s'affichent
+« non mesurable » avec leur cause — l'interface ne simule rien. Pour les
+produire, depuis la machine locale, puis les commiter :
+
+```bash
+py 03_evaluation.py --score features --target-fpr 0.09   # features_maha.npz
+py 03_evaluation.py --score maha --target-fpr 0.09       # mahalanobis.npz
+git add models/features_maha.npz models/mahalanobis.npz
+```
+
+Limites connues une fois en ligne :
+
+- le disque de l'hébergeur est **éphémère** : les écritures de session
+  (`data/history_livre.csv`) sont perdues au redémarrage ;
+- le collecteur CICFlowMeter n'existe pas sur l'hébergeur : le mode « direct »
+  reste vide, et l'interface l'annonce au lieu de simuler ;
+- le plan gratuit Render (512 Mo) peut manquer de mémoire avec torch chargé ;
+  le plan starter lève cette limite.
+
 ---
 
 ## 8. Expériences négatives conservées
