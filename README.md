@@ -677,8 +677,10 @@ Mise en route : importer le dépôt sur Vercel et déployer — **aucun réglage
 dans le dashboard n'est nécessaire**. Le `pyproject.toml` à la racine pointe
 explicitement l'adaptateur (`[tool.vercel] entrypoint =
 "vercel.api.index:app"`, la correction suggérée par le message d'erreur de
-Vercel), liste les dépendances de l'API et `.vercelignore` exclut du bundle
-l'interface Streamlit et les données volumineuses. Alternative :
+Vercel), liste les dépendances de l'API, `.vercelignore` exclut du bundle
+l'interface Streamlit et les données volumineuses, `.python-version` épingle
+Python 3.12 et `vercel.json` garantit la présence des artefacts
+(`includeFiles`) dans le bundle de la fonction. Alternative :
 *Settings → General → Root Directory → `vercel`* pour servir `public/`
 depuis le CDN. Détails, limites et rafraîchissement des copies :
 `vercel/README.md`.
