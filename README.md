@@ -607,15 +607,16 @@ commentaire de résultat. Ce n'est pas optionnel : un score sans baseline ne veu
 
 ### Déploiement en ligne
 
-**Vercel ne peut pas héberger cette interface.** Son constructeur Python
+**Vercel ne peut pas héberger l'interface Streamlit.** Son constructeur Python
 (`@vercel/python`) voit `app.py` + `requirements.txt` et attend une fonction
 serverless exportant `app`, `application` ou `handler` — d'où l'erreur
 `PYTHON_ENTRYPOINT_NOT_FOUND`. Streamlit est un serveur persistant avec
 WebSocket : il ne s'exécute pas en fonction serverless. Ajouter une variable
 `app = …` bidon ferait passer le build au vert, mais l'interface resterait
-inatteignable — ce n'est pas une solution.
+inatteignable — ce n'est pas une solution. **Vercel reste possible via un
+adaptateur** (`vercel/`, voir plus bas).
 
-Deux hébergements conviennent sans réécrire l'interface :
+Deux hébergements conviennent pour l'interface complète, sans réécriture :
 
 | | Streamlit Community Cloud | Render |
 |---|---|---|
@@ -663,6 +664,27 @@ Limites connues une fois en ligne :
   reste vide, et l'interface l'annonce au lieu de simuler ;
 - le plan gratuit Render (512 Mo) peut manquer de mémoire avec torch chargé ;
   le plan starter lève cette limite.
+
+### Vercel — via l'adaptateur `vercel/`
+
+Vercel n'exécute pas Streamlit, mais il exécute une API FastAPI et sert des
+fichiers statiques. Le dossier `vercel/` est un **adaptateur** : une API
+(`api/index.py`) qui rejoue le détecteur retenu avec exactement le même
+prétraitement que `app.py`, et une page (`public/index.html`) qui lit les
+résultats publiés dans `public/results/` — aucun chiffre n'est écrit en dur.
+
+Mise en route : importer le dépôt sur Vercel, puis **Settings → General →
+Root Directory → `vercel`** (étape indispensable : sans elle, Vercel voit
+`app.py` à la racine et recommence à échouer). Détails, limites et
+rafraîchissement des copies : `vercel/README.md`.
+
+Ce que l'adaptateur ne fait pas : l'interface complète (parcours en étapes,
+rejeu, comparaison live des trois détecteurs) reste sur Community Cloud ou
+Render ; les modes MS-Transformer et one-class ne sont pas rejoués en ligne
+(torch hors limite de taille des fonctions Vercel, et
+`models/features_maha.npz` absent du dépôt) — leurs chiffres publiés sont
+affichés, pas recalculés. Le seuil est gelé au point de fonctionnement publié
+(l'interface Streamlit, elle, le recalcule sur le lot bénin de test).
 
 ---
 
