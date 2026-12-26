@@ -4,5 +4,9 @@
     "vercel/api/index.py": {
       "includeFiles": "{vercel/models/**,vercel/public/**}"
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/results/:name*", "destination": "/api/results/:name*" },
+    { "source": "/data/:name*", "destination": "/api/data/:name*" }
+  ]
 }

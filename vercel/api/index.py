@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import io
 import json
+import zlib
 from pathlib import Path
 
 import joblib
@@ -49,6 +50,11 @@ RESULTS = BASE / "public" / "results"
 # flux ; le script verifier_lot.py note un fichier entier, sans plafond.
 MAX_ROWS = 2_000
 MAX_BODY = 4 * 1024 * 1024
+# Plafond APRES décompression gzip : une page envoyée avec `Content-Encoding:
+# gzip` passe la barrière des 4,5 Mo des fonctions Vercel, puis on borne ici
+# le nombre d'octets réellement décodés — sans quoi un flux gzip pourrait
+# épuiser la mémoire de la fonction.
+MAX_BODY_GZIP = 64 * 1024 * 1024
 
 # ── Chargement des artefacts (une fois, au démarrage à froid) ──────────
 # Un plantage pendant l'évaluation du module produit sur Vercel un
@@ -310,11 +316,35 @@ async def score(request: Request):
             status_code=413,
             detail=(f"Requête trop volumineuse ({int(declared) // 1024} Ko) : la limite "
                     f"des fonctions Vercel est ~4,5 Mo (≈ {MAX_ROWS} flux selon la "
-                    f"largeur des nombres). Réduis le fichier, ou utilise le script "
+                    f"largeur des nombres). Compresse le fichier, ou utilise le script "
                     f"verifier_lot.py (aucun plafond) pour noter un fichier entier."))
     body = await request.body()
     if len(body) > MAX_BODY:
         raise HTTPException(status_code=413, detail="Requête trop volumineuse.")
+
+    # `Content-Encoding: gzip` — la page compresse le fichier avant l'envoi
+    # (un CSV de flux se compresse ~7 fois). C'est ce qui permet de noter un
+    # fichier de 26 Mo alors que les fonctions Vercel plafonnent à 4,5 Mo.
+    enc = (request.headers.get("content-encoding") or "").lower()
+    if enc == "gzip":
+        try:
+            import gzip
+            raw = gzip.decompress(body)
+        except (OSError, EOFError, ValueError, zlib.error) as e:
+            # gzip.decompress lève EOFError sur un flux tronqué et zlib.error
+            # sur des données corrompues : les deux sont des erreurs de
+            # l'utilisateur (400), pas un plantage du serveur (500).
+            raise HTTPException(status_code=400,
+                                detail=f"Corps gzip illisible : {e}")
+        if len(raw) > MAX_BODY_GZIP:
+            raise HTTPException(
+                status_code=413,
+                detail=(f"Fichier trop volumineux une fois décompressé "
+                        f"({len(raw) // (1024 * 1024)} Mo, plafond {MAX_BODY_GZIP // (1024 * 1024)} Mo)."))
+        body = raw
+    elif enc and enc not in ("identity", ""):
+        raise HTTPException(status_code=415,
+                            detail=f"Encodage non supporté : {enc} (gzip attendu).")
     return _score_csv(body)
 
 
@@ -323,6 +353,64 @@ async def score(request: Request):
 def health():
     return {"status": "ok", "threshold": THRESHOLD,
             "n_features": N_FEATURES, "n_net": N_NET, "n_sys": N_SYS}
+
+
+@app.get("/api/debug")
+def debug():
+    """Inventaire du bundle — diagnostic de démarrage (aucune donnée sensible)."""
+    def tree(p: Path, prefix: str = ""):
+        out = []
+        try:
+            for x in sorted(p.iterdir()):
+                rel = prefix + x.name
+                if x.is_file():
+                    out.append(f"{rel} ({x.stat().st_size} o)")
+                elif x.is_dir() and not x.name.startswith("__"):
+                    out.extend(tree(x, rel + "/"))
+        except Exception as e:                      # noqa: BLE001
+            out.append(f"{prefix}<erreur: {e}>")
+        return out
+    return {
+        "status": "ok",
+        "python": _sys.version.split()[0],
+        "numpy": np.__version__,
+        "pandas": pd.__version__,
+        "base": str(BASE),
+        "threshold": THRESHOLD,
+        "bundle": tree(BASE),
+    }
+
+
+# ── Fichiers de résultats servis par l'API ──────────────────────────────
+# Le montage StaticFiles ci-dessous suffit en local ; derrière le routeur
+# Vercel, il a fait défaut une fois (la page chargeait mais results/*.json
+# tombaient en 404). Ces routes lisent les fichiers avec Python — comme le
+# chargement des modèles, qui fonctionne — et passent avant le montage.
+import re as _re
+
+_SAFE_NAME = _re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _serve_public(sub: str, name: str):
+    if not _SAFE_NAME.match(name):
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide.")
+    p = BASE / "public" / sub / name
+    if p.suffix not in {".json", ".csv", ".png"} or not p.is_file():
+        raise HTTPException(status_code=404, detail=f"{sub}/{name} introuvable.")
+    from fastapi.responses import FileResponse
+    return FileResponse(p)
+
+
+@app.get("/results/{name}")
+@app.get("/api/results/{name}")
+def results_file(name: str):
+    return _serve_public("results", name)
+
+
+@app.get("/data/{name}")
+@app.get("/api/data/{name}")
+def data_file(name: str):
+    return _serve_public("data", name)
 
 
 # Fichiers statiques (public/) : servis en local par ce même processus.
