@@ -51,14 +51,42 @@ MAX_ROWS = 2_000
 MAX_BODY = 4 * 1024 * 1024
 
 # ── Chargement des artefacts (une fois, au démarrage à froid) ──────────
-scaler = joblib.load(MODELS / "scaler.pkl")
-_hgb = np.load(MODELS / "supervised_hgb.npz", allow_pickle=False)
-HGB = {
-    "model": joblib.load(MODELS / "supervised_hgb.pkl"),
-    "mu": _hgb["mu"],
-    "sd": _hgb["sd"],
-    "n_net": int(_hgb["n_net"]),
-}
+# Un plantage pendant l'évaluation du module produit sur Vercel un
+# 500 FUNCTION_INVOCATION_FAILED sans aucune log : le wrapper runtime n'a
+# pas encore démarré. On écrit donc la cause sur stderr AVANT de remonter —
+# les logs runtime captent stderr, même dans ce cas.
+import sys as _sys
+import traceback as _tb
+
+
+def _diagnostic(where: str) -> None:
+    print(f"\n[MS-Transformer] ÉCHEC au chargement : {where}", file=_sys.stderr)
+    print(f"[MS-Transformer] BASE={BASE} exists={BASE.exists()}", file=_sys.stderr)
+    for p in (MODELS / "scaler.pkl", MODELS / "supervised_hgb.pkl",
+              MODELS / "supervised_hgb.npz", RESULTS / "metrics.json",
+              BASE / "public" / "index.html"):
+        print(f"[MS-Transformer]   {p} exists={p.exists()}", file=_sys.stderr)
+    try:
+        print(f"[MS-Transformer] contenu de BASE : "
+              f"{sorted(x.name for x in BASE.iterdir())}", file=_sys.stderr)
+    except Exception:
+        pass
+    _tb.print_exc()
+
+
+try:
+    scaler = joblib.load(MODELS / "scaler.pkl")
+    _hgb = np.load(MODELS / "supervised_hgb.npz", allow_pickle=False)
+    HGB = {
+        "model": joblib.load(MODELS / "supervised_hgb.pkl"),
+        "mu": _hgb["mu"],
+        "sd": _hgb["sd"],
+        "n_net": int(_hgb["n_net"]),
+    }
+except BaseException:
+    _diagnostic("artefacts de modèle")
+    raise
+
 N_NET = HGB["n_net"]                    # 77 colonnes réseau
 N_FEATURES = int(scaler.n_features_in_)  # 102 = 77 réseau + 25 système
 N_SYS = N_FEATURES - N_NET              # 25
@@ -300,4 +328,8 @@ def health():
 # Fichiers statiques (public/) : servis en local par ce même processus.
 # Sur Vercel, le CDN les sert avant la fonction. Monté APRÈS les routes API :
 # l'ordre de déclaration détermine qui gère un chemin partagé.
-app.mount("/", StaticFiles(directory=BASE / "public", html=True), name="public")
+try:
+    app.mount("/", StaticFiles(directory=BASE / "public", html=True), name="public")
+except BaseException:
+    _diagnostic("montage des fichiers statiques")
+    raise

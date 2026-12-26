@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "vercel/api/index.py": {
+      "includeFiles": "{vercel/models/**,vercel/public/**}"
+    }
+  }
+}

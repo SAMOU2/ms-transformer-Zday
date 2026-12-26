@@ -40,6 +40,27 @@ projet sur ce dossier — Vercel détecte alors `api/index.py` tout seul, lit
 au lieu de la fonction. Les deux modes fonctionnent ; le premier ne demande
 aucune action manuelle.
 
+### Robustesse du démarrage à froid
+
+Trois fichiers à la racine sécurisent le démarrage de la fonction (un
+plantage pendant l'évaluation du module produit un `500
+FUNCTION_INVOCATION_FAILED` **sans aucune log** — symptôme observé) :
+
+- **`.python-version`** (`3.12`) : épingle la version de Python. Sans elle,
+  Vercel choisit sa version par défaut, qui peut dériver ; les déploiements
+  sur 3.13 ont connu des échecs de démarrage à froid signalés par la
+  communauté. Le `vercel/.python-version` ne s'applique qu'en mode
+  *Root Directory*.
+- **`vercel.json`** : `functions.includeFiles` garantit que `vercel/models/`
+  (`.pkl`, `.npz`) et `vercel/public/` (résultats, figures, échantillon)
+  sont embarqués dans le bundle — les fichiers non-Python ne sont pas
+  détectés comme des imports et peuvent manquer à l'exécution.
+- **`api/index.py`** : si le chargement des artefacts ou le montage des
+  fichiers statiques échoue, la cause complète (chemins attendus, existence
+  de chaque fichier, contenu du répertoire, traceback) est écrite sur
+  **stderr** avant de remonter — les logs runtime de Vercel captent stderr,
+  même pour un plantage au démarrage.
+
 ## Ce qui fonctionne en ligne
 
 - **Démonstration live** : téléverser un CSV (~2 000 flux max — taille des
