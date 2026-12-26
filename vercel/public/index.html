@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSM-HT · Zero-Day Detection</title>
+<meta name="description" content="Détection d'intrusions Zero-Day sur CICIDS2017 — gradient boosting sur les 77 colonnes réseau. Adaptateur Vercel de l'interface Streamlit.">
+<style>
+/* ══════════════════════════════════════════════════════════════════════
+   Palette « terminal » portée de app.py (interface Streamlit) : fond
+   quasi noir, vert phosphore, police à chasse fixe. Contrastes vérifiés
+   (le plus faible couple du thème est à 4,9:1 ; AA exige 4,5:1). Aucun
+   état n'est porté par la seule couleur : un symbole et un mot l'accompagnent.
+   ══════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg:#05080a; --surface:#0a1210; --surface-2:#0d1714; --border:#1d3128;
+  --border-ui:#2f6b4f; --fg-1:#d9ffe8; --fg-2:#b6d9c6; --fg-3:#9dc0ab; --fg-4:#7ba38a;
+  --duo:#39ff88; --duo-d:#22c96a; --duo-ink:#04120a; --warn:#ffcc00; --info:#5fd7ff;
+  --danger:#ff6b6b; --gold:#ffcc00;
+  --mono: ui-monospace,"Cascadia Mono","Consolas","JetBrains Mono","SF Mono",Menlo,monospace;
+}
+* { box-sizing:border-box; }
+html { font-size:16px; }
+body { margin:0; background:var(--bg); color:var(--fg-2); font-family:var(--mono);
+       line-height:1.65; }
+body::after { /* lignes de balayage : calque fixe, transparent aux clics */
+  content:""; position:fixed; inset:0; z-index:9998; pointer-events:none;
+  background:repeating-linear-gradient(to bottom, rgba(255,255,255,.030) 0 1px, transparent 1px 3px);
+  opacity:.55; }
+.wrap { max-width:1080px; margin:0 auto; padding:0 1.2rem 3rem; position:relative; z-index:1; }
+.skip { position:absolute; left:-9999px; top:0; background:var(--duo); color:var(--duo-ink);
+        padding:.5rem 1rem; z-index:10000; font-weight:700; }
+.skip:focus { left:1rem; top:1rem; }
+a { color:var(--info); text-underline-offset:3px; }
+h1,h2,h3 { color:var(--fg-1); font-weight:700; letter-spacing:-.01em; line-height:1.28; }
+h2 { font-size:1.25rem; margin:1.6rem 0 .8rem; }
+h3 { font-size:1.02rem; margin:1.2rem 0 .5rem; }
+p, li { color:var(--fg-2); }
+strong, b { color:var(--fg-1); }
+code { background:var(--surface-2); color:var(--duo); border:1px solid var(--border);
+       border-radius:3px; padding:1px 5px; font-size:.92em; }
+:focus-visible { outline:2px solid var(--duo); outline-offset:3px; border-radius:3px;
+                 box-shadow:0 0 12px rgba(57,255,136,.55); }
+
+/* en-tête */
+.eyebrow { display:inline-block; font-size:.7rem; letter-spacing:.16em; text-transform:uppercase;
+           color:var(--duo); font-weight:700; border:1px solid #1d5f3d; background:#07130d;
+           border-radius:3px; padding:3px 10px; margin:1.6rem 0 .6rem; }
+h1 { font-size:1.9rem; margin:.2rem 0 .4rem; text-shadow:0 0 14px rgba(57,255,136,.35); }
+.sub { color:var(--fg-3); font-size:.92rem; margin:0 0 .8rem; max-width:70ch; }
+.badges { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0 1rem; }
+.badge { font-size:.72rem; font-weight:700; padding:4px 10px; border-radius:3px;
+         border:1px solid var(--border); background:var(--surface); color:var(--fg-2);
+         letter-spacing:.04em; }
+.badge-ok { border-color:#1d5f3d; color:var(--duo); background:#07130d; }
+.badge-warn { border-color:#5c4a00; color:var(--warn); background:#14100a; }
+.badge-info { border-color:#1b4a5c; color:var(--info); background:#08131a; }
+
+/* barre de navigation : onglets + langue */
+.bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem;
+       border-bottom:1px solid var(--border); padding-bottom:.7rem; margin-bottom:1rem; }
+.tabs { display:flex; flex-wrap:wrap; gap:.35rem; flex:1; }
+.tabs button { font-family:var(--mono); font-size:.8rem; font-weight:700; cursor:pointer;
+               color:var(--fg-3); background:#07100c; border:1px solid var(--border);
+               border-radius:3px; padding:.4rem .8rem; text-transform:uppercase;
+               letter-spacing:.03em; }
+.tabs button:hover { color:var(--duo); border-color:var(--border-ui); }
+.tabs button[aria-selected="true"] { color:var(--duo-ink); background:var(--duo);
+               border-color:var(--duo); box-shadow:0 0 14px rgba(57,255,136,.45); }
+.lang { display:flex; gap:.3rem; }
+.lang button { font-family:var(--mono); font-size:.74rem; font-weight:700; cursor:pointer;
+               color:var(--fg-3); background:#07100c; border:1px solid var(--border);
+               border-radius:3px; padding:.3rem .6rem; }
+.lang button[aria-pressed="true"] { color:var(--duo); border-color:var(--duo); }
+
+/* encadrés, cartes, tableaux */
+.note { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--border-ui);
+        border-radius:4px; padding:.7rem .9rem; font-size:.88rem; margin:.8rem 0; }
+.note-warn { border-left-color:var(--warn); background:#0f0d05; }
+.note-ok { border-left-color:var(--ok); background:#06120c; }
+.note-err { border-left-color:var(--danger); background:#140a0a; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:.7rem; margin:.9rem 0; }
+.kpi { background:var(--surface); border:1px solid var(--border); border-radius:6px;
+       padding:.9rem; text-align:center; box-shadow:inset 0 0 18px rgba(57,255,136,.05); }
+.kpi-v { font-size:1.5rem; font-weight:700; color:var(--duo); font-variant-numeric:tabular-nums;
+         text-shadow:0 0 12px rgba(57,255,136,.45); }
+.kpi-l { font-size:.66rem; color:var(--fg-4); letter-spacing:.12em; text-transform:uppercase;
+         margin-bottom:.3rem; font-weight:700; }
+.kpi-s { font-size:.74rem; color:var(--fg-3); margin-top:.2rem; }
+table { width:100%; border-collapse:collapse; margin:.7rem 0 1.1rem; font-size:.84rem;
+        border:1px solid var(--border); }
+caption { text-align:left; color:var(--fg-3); font-size:.8rem; padding:0 0 .5rem; }
+th, td { padding:.45rem .6rem; border-bottom:1px solid var(--border); text-align:right;
+         vertical-align:top; }
+th[scope="row"], td:first-child, th:first-child { text-align:left; }
+thead th { color:var(--duo); font-weight:700; background:#07100c; border-bottom:1px solid #1d5f3d;
+           letter-spacing:.06em; text-transform:uppercase; font-size:.72rem; }
+tbody tr:hover { background:#0b2418; }
+td.na { color:var(--fg-4); font-style:italic; }
+figure { margin:1rem 0; }
+figure img { width:100%; max-width:720px; height:auto; border:1px solid var(--border);
+             border-radius:4px; background:#fff; }
+figcaption { color:var(--fg-3); font-size:.8rem; margin-top:.4rem; max-width:72ch; }
+
+/* démonstration */
+.demo-form { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin:.8rem 0; }
+.btn { font-family:var(--mono); font-size:.82rem; font-weight:700; cursor:pointer;
+       color:var(--duo-ink); background:var(--duo); border:1px solid var(--duo);
+       border-radius:4px; padding:.55rem 1rem; text-transform:uppercase; letter-spacing:.06em;
+       box-shadow:0 0 18px rgba(57,255,136,.45); }
+.btn:hover { background:#6dffab; }
+.btn-ghost { color:var(--fg-1); background:var(--surface-2); border:1px solid var(--border-ui);
+             box-shadow:none; }
+.btn-ghost:hover { background:#10251a; color:var(--duo); border-color:var(--duo); }
+input[type="file"] { font-family:var(--mono); font-size:.8rem; color:var(--fg-2);
+       background:#07100c; border:1px dashed var(--border-ui); border-radius:4px;
+       padding:.4rem .6rem; max-width:100%; }
+.verdict { display:inline-flex; align-items:center; gap:.4rem; font-weight:700;
+           border-radius:3px; padding:.2rem .6rem; font-size:.8rem; }
+.verdict-alarm { color:var(--danger); border:1px solid var(--danger); background:#140a0a; }
+.verdict-ok { color:var(--duo); border:1px solid #1d5f3d; background:#07130d; }
+
+/* ── parcours : nœuds de terminal, haltes, ligne de progression ──────── */
+.pc-wrap { display:grid; grid-template-columns:190px minmax(0,1fr); gap:1.4rem;
+           align-items:start; margin-top:1rem; }
+@media (max-width:760px){ .pc-wrap { grid-template-columns:1fr; } }
+.pc-path { background:var(--surface); border:1px solid var(--border); border-radius:6px;
+           padding:.9rem .6rem; display:flex; flex-direction:column; align-items:center; gap:0; }
+.pc-path-h { width:100%; font-size:.68rem; font-weight:700; letter-spacing:.14em;
+             text-transform:uppercase; color:var(--duo); margin-bottom:.15rem; }
+.pc-path-l { width:100%; font-size:.66rem; color:var(--fg-4); line-height:1.45;
+             margin-bottom:.8rem; border-bottom:1px solid var(--border); padding-bottom:.6rem; }
+.pc-path-list { display:flex; flex-direction:column; align-items:center; gap:0; width:100%; }
+.pc-legend { width:100%; border-top:1px solid var(--border); margin-top:.9rem;
+             padding-top:.6rem; display:flex; flex-wrap:wrap; gap:.4rem .7rem;
+             font-size:.62rem; color:var(--fg-4); }
+.pc-legend b { color:var(--duo); font-size:.8rem; }
+.pc-legend .pc-legend-n { flex-basis:100%; line-height:1.4; }
+.pc-pair { display:grid; grid-template-columns:1fr 1fr; gap:.7rem; margin-top:.9rem; }
+@media (max-width:620px){ .pc-pair { grid-template-columns:1fr; } }
+.pc-nav { display:flex; gap:.6rem; margin-top:1.1rem; }
+.pc-nav .btn { min-height:36px; }
+#pc-nav-why { min-height:1.2em; margin-top:.35rem; font-size:.72rem; color:var(--fg-4); }
+.pc-node { width:54px; height:54px; min-height:54px; border-radius:6px; cursor:pointer;
+           font-family:var(--mono); font-size:1.15rem; font-weight:700; line-height:1;
+           display:flex; align-items:center; justify-content:center;
+           clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+           transition:transform 90ms ease, box-shadow 140ms ease; }
+.pc-node:hover { transform:translateY(-1px); }
+.pc-node.done { background:var(--duo); color:var(--duo-ink); border:0;
+                box-shadow:0 0 16px rgba(57,255,136,.55); }
+.pc-node.cur  { background:#0b2418; color:var(--duo); border:2px solid var(--duo);
+                animation:pc-pulse 1.7s ease-in-out infinite; }
+@keyframes pc-pulse { 0%,100% { box-shadow:0 0 6px rgba(57,255,136,.45),inset 0 0 10px rgba(57,255,136,.18); }
+                      50% { box-shadow:0 0 26px rgba(57,255,136,.95),inset 0 0 18px rgba(57,255,136,.38); } }
+.pc-node.open { background:#07100c; color:var(--fg-3); border:1px solid var(--border-ui); }
+.pc-node.lock { background:#080b0a; color:#5c7064; border:1px dashed #2a3a32; font-size:.95rem; }
+.pc-lab { width:150px; text-align:center; margin:.4rem 0 .1rem; }
+.pc-lab b { display:block; color:var(--fg-1); font-size:.74rem; font-weight:700; line-height:1.25; }
+.pc-lab .st { display:block; color:var(--fg-4); font-size:.6rem; letter-spacing:.1em;
+              text-transform:uppercase; margin-top:2px; }
+.pc-link { width:2px; height:22px; margin:.2rem 0;
+           background:repeating-linear-gradient(to bottom,#2a3a32 0 3px,transparent 3px 7px); }
+.pc-link.done { background:repeating-linear-gradient(to bottom,var(--duo-d) 0 3px,transparent 3px 7px); }
+.pc-halt { display:flex; flex-direction:column; align-items:center; gap:3px; margin:.3rem 0; }
+.pc-halt svg { width:34px; height:34px; }
+.pc-halt .jl { font-size:.58rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+               color:var(--fg-4); text-align:center; max-width:150px; }
+.pc-halt.on .jl { color:var(--gold); }
+.pc-prog { margin:.4rem 0 1rem; }
+.pc-prog-l { font-size:.64rem; letter-spacing:.12em; text-transform:uppercase; color:var(--fg-4);
+             font-weight:700; margin-bottom:4px; }
+.pc-prog-b { height:9px; border-radius:2px; background:#0a0f0d; border:1px solid var(--border);
+             overflow:hidden; }
+.pc-prog-b span { display:block; height:100%;
+                  background:repeating-linear-gradient(90deg,var(--duo) 0 8px,var(--duo-d) 8px 10px);
+                  box-shadow:0 0 12px rgba(57,255,136,.55); }
+.pc-panel { background:var(--surface); border:1px solid var(--border); border-radius:6px;
+            padding:1rem 1.1rem; min-height:280px; }
+.pc-panel-h { display:inline-block; font-size:.64rem; letter-spacing:.14em; text-transform:uppercase;
+              color:var(--duo); font-weight:700; background:#07130d; border:1px solid #1d5f3d;
+              border-radius:3px; padding:3px 10px; margin:0 0 .7rem; }
+.pc-do { color:var(--fg-2); font-size:.88rem; line-height:1.55; margin:-.2rem 0 .9rem; max-width:62ch; }
+.pc-lock { background:#0f0d05; border:1px solid #5c4a00; border-left:3px solid var(--warn);
+           border-radius:4px; padding:.8rem .9rem; }
+.pc-lock-h { color:var(--warn); font-weight:700; font-size:.72rem; letter-spacing:.1em;
+             text-transform:uppercase; margin-bottom:.3rem; }
+.pc-flow { background:var(--surface-2); border:1px solid var(--border); border-radius:4px;
+           padding:.7rem .9rem; margin-top:.8rem; font-size:.84rem; }
+.pc-flow b { color:var(--duo); }
+
+.foot { border-top:1px solid var(--border); margin-top:2rem; padding-top:1rem;
+        font-size:.76rem; color:var(--fg-4); line-height:2; }
+[hidden] { display:none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after {
+  animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+@media print { body { background:#fff; color:#111; } body::after { display:none; }
+  .tabs,.lang,.demo-form,.badges { display:none; } a[href]::after { content:" (" attr(href) ")"; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Aller au contenu</a>
+<div class="wrap">
+
+  <header>
+    <span class="eyebrow" data-i18n="eyebrow">CICIDS2017 · Détection d'anomalies Zero-Day</span>
+    <h1 data-i18n="title">Détection d'intrusions Zero-Day</h1>
+    <p class="sub" data-i18n="subtitle">Gradient boosting sur les 77 colonnes réseau · familles jamais vues à l'entraînement</p>
+    <div class="badges">
+      <span class="badge badge-warn" data-i18n="badge_proto">Prototype de recherche</span>
+      <span class="badge badge-ok" data-i18n="badge_neg">Résultats négatifs publiés</span>
+      <span class="badge badge-info" data-i18n="badge_offline">Exécuté en ligne · aucune donnée conservée</span>
+    </div>
+    <div class="bar">
+      <nav class="tabs" aria-label="Sections">
+        <button id="tab-overview" aria-selected="true"  data-i18n="tab_over">Vue d'ensemble</button>
+        <button id="tab-results"  aria-selected="false" data-i18n="tab_res">Résultats</button>
+        <button id="tab-demo"     aria-selected="false" data-i18n="tab_demo">Démonstration</button>
+        <button id="tab-method"   aria-selected="false" data-i18n="tab_method">Méthode</button>
+      </nav>
+      <div class="lang" role="group" aria-label="Langue">
+        <button id="lang-fr" aria-pressed="true">FR</button>
+        <button id="lang-en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="sec-overview" aria-labelledby="tab-overview"></section>
+    <section id="sec-results"  aria-labelledby="tab-results"  hidden></section>
+    <section id="sec-demo"     aria-labelledby="tab-demo"     hidden></section>
+    <section id="sec-method"   aria-labelledby="tab-method"   hidden></section>
+  </main>
+
+  <footer class="foot">
+    <div id="foot-prov"></div>
+    <div data-i18n="foot_limits"></div>
+    <div><a href="https://github.com/SAMOU2/ms-transformer-Zday" target="_blank" rel="noopener">github.com/SAMOU2/ms-transformer-Zday</a></div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ══════════════════════════════════════════════════════════════════════
+   Textes bilingues — portés de app.py (interface Streamlit). Les NOMBRES,
+   eux, ne sont jamais écrits ici : ils sont lus dans results/ au chargement.
+   ══════════════════════════════════════════════════════════════════════ */
+const T = {
+fr: {
+  skip:"Aller au contenu", eyebrow:"CICIDS2017 · Détection d'anomalies Zero-Day",
+  title:"Détection d'intrusions Zero-Day",
+  subtitle:"Gradient boosting sur les 77 colonnes réseau · familles jamais vues à l'entraînement",
+  badge_proto:"Prototype de recherche", badge_neg:"Résultats négatifs publiés",
+  badge_offline:"Exécuté en ligne · aucune donnée conservée",
+  tab_over:"Vue d'ensemble", tab_res:"Résultats", tab_method:"Méthode",
+  nm:"non mesurable",
+  o_problem_h:"Le problème",
+  o_problem:"Un centre opérationnel de sécurité (SOC) reçoit des millions de connexions par jour. Les systèmes classiques apprennent à reconnaître les attaques <strong>déjà connues</strong>. Ils échouent sur les attaques <strong>nouvelles</strong>, précisément celles qui comptent : rien ne les a jamais vues à l'entraînement.",
+  o_approach_h:"L'approche",
+  o_approach:"Le modèle apprend uniquement à quoi ressemble le trafic <strong>normal</strong>. Toute connexion qui s'en éloigne suffisamment est signalée, sans qu'il ait jamais eu besoin d'en voir une seule de ce type.",
+  o_dataset_h:"Le jeu de données, en clair",
+  o_frozen:"Jeu de test gelé : les chiffres ci-dessous sont ceux du mémoire, pas ceux de votre session.",
+  r_head:"Performance mesurée sur les classes Zero-Day",
+  r_auroc:"AUROC (IC 95 %)", r_recall:"Détection au seuil", r_fpr:"Fausses alertes",
+  r_prec:"Précision sur ce jeu", r_thr:"Seuil appliqué",
+  r_perclass:"Détection par famille d'attaque",
+  r_perclass_c:"Chaque ligne est une famille absente de l'entraînement ; le rappel est mesuré au seuil publié. La ligne BENIGN (⚠) montre le taux d'alerte sur le trafic sain — les fausses alertes.",
+  r_prev:"Précision selon la prévalence réelle du trafic",
+  r_prev_c:"Calculée depuis la matrice de confusion publiée : à faible prévalence, les fausses alertes dominent. Ce n'est pas un défaut du modèle — c'est Bayes à 9 % de fausses alertes.",
+  r_prev_h:"Prévalence", r_prev_p:"Précision", r_prev_fa:"Fausses alertes par détection",
+  r_ceiling:"Le plafond résiduel",
+  r_base_h:"Audit : une baseline triviale bat-elle le modèle ?",
+  r_base_c:"AUROC des références sans apprentissage profond, sur les mêmes classes Zero-Day.",
+  r_base_ok:"Le modèle dépasse nettement les baselines triviales.",
+  r_base_warn:"Une baseline triviale atteint le niveau du modèle : la séparation est un artefact du jeu de données, pas une preuve de généralisation.",
+  r_cmp_h:"One-class et supervisé, mêmes familles inconnues",
+  r_cmp_c:"Rappel par famille au même budget de 5 % de fausses alertes (results/contraste.json). Le MS-Transformer, lui, publie AUROC 0,8160 — il n'est pas rejoué en ligne (torch hors limite des fonctions Vercel).",
+  r_figs:"Les figures publiées",
+  d_h:"Analyser un trafic réseau",
+  d_c:"Téléverse un CSV de flux, ou charge l'échantillon de 200 flux réels. Le détecteur retenu note chaque flux et signale ceux qui dépassent le seuil publié.",
+  d_upload:"Dépose un fichier .csv (102 colonnes brutes + label, ou 77 colonnes réseau)",
+  d_sample:"▶ Charger l'échantillon (200 flux réels)",
+  d_run:"▶ Analyser",
+  d_formats:"Formats acceptés : 102 colonnes brutes + une colonne d'étiquette optionnelle (analyse directe) ; ou 77 colonnes réseau seules (branche système reconstruite, scores qualitatifs). Tout autre nombre de colonnes est refusé — les scores seraient dépourvus de sens.",
+  d_cap:"Limite en ligne : ~2 000 flux par analyse. Le fichier est compressé avant l'envoi (les fonctions Vercel plafonnent à ~4,5 Mo), donc un CSV de 26 Mo passe. L'interface Streamlit plafonne à 50 000 ; le script verifier_lot.py note un fichier entier, sans plafond.",
+  d_parquet:"Le fichier est un Parquet : le navigateur ne peut pas le lire. Convertis-le en CSV — pandas : df = pd.read_parquet('fichier.parquet'); df.to_csv('fichier.csv', index=False) — ou ouvre-le dans l'interface Streamlit, qui lit le Parquet nativement.",
+  d_frozen:"Le seuil est gelé au point de fonctionnement publié. L'interface Streamlit, elle, le recalcule sur le lot bénin de test avec un curseur réglable.",
+  d_rebuilt:"Branche système reconstruite (proxy_edr) : le fichier contenait les 77 colonnes réseau mais pas les 25 colonnes système, qui ne sont jamais collectées. Les scores sont exploitables qualitativement, mais ne se comparent pas au chiffre exact du mémoire.",
+  d_sampled:"Échantillon aléatoire de {n} flux notés, sur les {tot} du fichier (limite de taille des fonctions Vercel). Le script verifier_lot.py note le fichier entier.",
+  d_nf:"{n} flux ont un score non fini et sont exclus du classement.",
+  d_lab_found:"Étiquettes lues dans la colonne « {c} » : le rappel est mesuré sur ce lot.",
+  d_lab_none:"Aucune colonne d'étiquette : le rappel ne peut pas être mesuré. Les alertes, elles, le sont.",
+  d_flows:"Connexions analysées", d_alerts:"Alertes", d_rate:"Taux d'alertes",
+  d_recall:"Rappel mesuré", d_fprm:"Fausses alertes mesurées",
+  d_thr_src:"Seuil : {s} — {src}",
+  d_fam:"Détection par famille sur ce lot", d_fam_n:"Flux", d_fam_r:"Rappel",
+  d_top:"Les 50 connexions les plus suspectes",
+  d_top_i:"#", d_top_s:"Score", d_top_v:"Verdict", d_top_l:"Étiquette réelle",
+  d_alarm:"⚠ ALERTE", d_ok:"✓ pas d'alerte",
+  d_running:"Analyse en cours…",
+  d_sample_note:"Échantillon embarqué : 200 flux issus d'une extraction de 600 000 flux, alors que l'évaluation du mémoire porte sur le jeu de 30 496 flux. Le point de fonctionnement ne se transfère pas exactement d'une extraction à l'autre — les scores affichés sont ceux du détecteur déployé, pas une reproduction du chiffre du mémoire. Pour rejouer le point de fonctionnement publié, remplacez data/sample_demo.csv par 200 lignes de votre demo_sample.csv (jeu de 30k) — voir vercel/README.md.",
+  m_enc_h:"Encodeur tokenisé hiérarchique",
+  m_enc:"Les 102 variables d'entrée sont découpées en jetons : 4 jetons pour la partie réseau, 5 pour la partie EDR. Deux couches d'attention traitent d'abord l'intérieur de chaque modalité, puis leur fusion. La sortie est un vecteur latent de 32 dimensions.",
+  m_ret_h:"Le détecteur retenu n'est pas le transformer",
+  m_ret:"À classifieur, graine et hyperparamètres identiques, ajouter les 32 dimensions de l'encodeur fait chuter l'AUROC de 0,9535 à 0,9361 : le transformer ne se comporte pas en extracteur de caractéristiques. Le détecteur déployé ici est le gradient boosting sur les 77 colonnes réseau — le résultat négatif est publié, pas caché.",
+  m_maha_h:"Le score one-class : distance de Mahalanobis",
+  m_maha:"On calcule la moyenne et la covariance des vecteurs latents du trafic <strong>sain uniquement</strong>, puis la distance de chaque nouvelle connexion à cette distribution. Sur ce modèle, les vecteurs latents sont presque colinéaires : la distance de Mahalanobis redonne exactement le même chiffre sur tous les sous-échantillons testés, là où le score cosinus n'était pas reproductible.",
+  m_full:"L'interface complète (parcours en étapes, rejeu flux par flux, comparaison live des trois détecteurs) tourne sous Streamlit — voir le README du dépôt, §7.",
+  fig_roc:"Courbe ROC — compromis détection / fausses alertes",
+  fig_rec:"Rappel par famille Zero-Day au seuil publié",
+  fig_conf:"Matrice de confusion au point de fonctionnement",
+  fig_pr:"Courbe précision / rappel",
+  fig_roc_alt:"Courbe ROC du détecteur retenu ; l'AUROC est affiché dans les cartes ci-dessus.",
+  fig_rec_alt:"Rappel par famille ; le tableau ci-dessus contient les mêmes valeurs.",
+  fig_conf_alt:"Matrice de confusion ; les cartes ci-dessus en dérivent rappel, fausses alertes et précision.",
+  fig_pr_alt:"Courbe précision / rappel au point de fonctionnement publié.",
+  foot_prov:"Reproductible · jeu CICIDS2017 · graine 42 · modèle supervisé(HGB) · adaptateur Vercel de l'interface v4.0",
+  foot_limits:"Prototype de recherche, pas un produit de détection. Aucune donnée téléversée n'est conservée : le scoring se fait en mémoire, le disque des fonctions Vercel est éphémère.",
+  err_load:"Section non mesurable : {e}. Les chiffres viennent de results/ — si un fichier manque, rien n'est simulé.",
+  tab_demo:"Parcours",
+  pc_h:"Parcours — de l'ouverture du trafic au rapport",
+  pc_intro:"Chaque étape s'ouvre quand la précédente a produit un résultat réel — jamais par simple clic. Un cadenas se clique : il dit ce qui manque.",
+  pc_prog:"Progression",
+  pc_prog_n:"{n} étapes sur 7 · état réel des données",
+  p1_t:"Ouvrir un trafic", p1_d:"Ouvre un fichier de flux réseau, produit par CICFlowMeter, ou l'échantillon de 200 flux réels.",
+  p2_t:"Choisir la source", p2_d:"Choisis ce qui va être noté : ton fichier, ou l'échantillon de 200 flux.",
+  p3_t:"Lire le résultat", p3_d:"Lis les deux encadrés, puis les trois chiffres. Dans cet ordre : ils disent ce que le score veut dire, et ce qu'il ne dit pas.",
+  p4_t:"Suivre un flux", p4_d:"Suis un flux du début à la fin, pour voir sur quoi la décision s'appuie.",
+  p5_t:"Comparer", p5_d:"Compare les trois détecteurs sur le même lot, avec le même budget de fausses alertes.",
+  p6_t:"Exporter", p6_d:"Télécharge les tableaux et les figures de cette session.",
+  p7_t:"Rapport", p7_d:"Relis ce que la session a fait, dans l'ordre où ça s'est passé.",
+  pc_step:"Étape", pc_now:"étape en cours", pc_done:"étape faite",
+  pc_read_h:"Parcours", pc_read_c:"Lecture de haut en bas. Un verrou n'est pas un refus : c'est une étape qui attend une mesure. Un cadenas se clique quand même — il dit ce qui manque.",
+  pc_missing:"Il manque une analyse : aucun flux n'a encore été noté. Choisis une source à l'étape 1, puis clique « Analyser ».",
+  pc_missing_b:"Il manque un lot analysé en mémoire : la comparaison porte sur ce que tu viens de traiter.",
+  pc_go1:"Aller à l'étape 1",
+  pc_means:"Ce que ça veut dire", pc_means_b:"Le score est une mesure de distance au trafic normal. Les chiffres décrivent le lot **que tu as ouvert**, pas le trafic en général.",
+  pc_nomeans:"Ce que ça ne veut pas dire", pc_nomeans_b:"Un taux d'alerte sur ton lot n'est pas un taux d'alerte sur le réseau. Les chiffres publiés viennent du test du mémoire : ils ne sont pas rejoués ici.",
+  pc_mem_h:"Ce que le parcours garde", pc_mem_b:"Des mesures réelles et des réglages — jamais un score inventé.",
+  pc_prev:"Précédent", pc_next:"Suivant", pc_next_why:"L'étape suivante n'a pas encore de résultat : elle s'ouvre quand la mesure existe.",
+  pc_s1_c:"Deux manières de choisir une source : un fichier, ou l'échantillon embarqué.",
+  pc_legend:"Le vert dit qu'une mesure existe ; le cadenas dit qu'elle manque.",
+  pc_lock1:"Il manque un fichier : téléverse un CSV ou charge l'échantillon à l'étape 1.",
+  pc_lock2:"Il manque une analyse : choisis une source à l'étape 1, puis clique « Analyser » à l'étape 2.",
+  pc_halt_a:"Halte · une analyse existe",
+  pc_halt_b:"Halte · le parcours est complet",
+  pc_halt_off:"Halte · rien encore",
+  pc_src:"Source chargée", pc_src_rows:"lignes", pc_src_size:"octets",
+  pc_analyze:"▶ Analyser",
+  pc_export:"Télécharger les résultats (CSV)", pc_exported:"Exporté",
+  pc_rep_h:"Rapport de session",
+  pc_rep_none:"Aucune analyse dans cette session : le registre se remplit à chaque analyse lancée.",
+  pc_rep_file:"Fichier", pc_rep_when:"Heure", pc_rep_n:"Flux", pc_rep_alerts:"Alertes",
+  pc_rep_recall:"Rappel mesuré", pc_rep_thr:"Seuil",
+  pc_flow_pick:"Choisir un flux dans le tableau ci-dessus pour voir son détail.",
+  pc_flow_score:"Score", pc_flow_verdict:"Verdict", pc_flow_label:"Étiquette réelle",
+  pc_flow_note:"Le score affiché est celui que le détecteur vient de calculer sur ce lot — rien n'est recalculé ici.",
+  pc_cur:"en cours", pc_open:"ouverte", pc_lock:"verrouillée",
+  pc_todo:"étape à venir",
+},
+en: {
+  skip:"Skip to content", eyebrow:"CICIDS2017 · Zero-Day anomaly detection",
+  title:"Zero-Day Intrusion Detection",
+  subtitle:"Gradient boosting on the 77 network columns · families never seen in training",
+  badge_proto:"Research prototype", badge_neg:"Negative results published",
+  badge_offline:"Runs online · no data retained",
+  tab_over:"Overview", tab_res:"Results", tab_method:"Method",
+  nm:"not measurable",
+  o_problem_h:"The problem",
+  o_problem:"A security operations centre (SOC) receives millions of connections per day. Classical systems learn to recognise <strong>known</strong> attacks. They fail on <strong>new</strong> ones — precisely the attacks that matter, because nothing like them was ever seen in training.",
+  o_approach_h:"The approach",
+  o_approach:"The model learns only what <strong>normal</strong> traffic looks like. Any connection that drifts far enough away is flagged — without ever having seen a single example of that attack.",
+  o_dataset_h:"The dataset, in plain terms",
+  o_frozen:"Frozen test set: the figures below are the thesis figures, not your session's.",
+  r_head:"Measured performance on Zero-Day classes",
+  r_auroc:"AUROC (95 % CI)", r_recall:"Recall at threshold", r_fpr:"False alarms",
+  r_prec:"Precision on this set", r_thr:"Applied threshold",
+  r_perclass:"Recall per attack family",
+  r_perclass_c:"Each row is a family absent from training; recall is measured at the published threshold. The BENIGN row (⚠) shows the alert rate on healthy traffic — the false alarms.",
+  r_prev:"Precision as a function of true traffic prevalence",
+  r_prev_c:"Computed from the published confusion matrix: at low prevalence, false alarms dominate. Not a model defect — Bayes at 9 % false alarms.",
+  r_prev_h:"Prevalence", r_prev_p:"Precision", r_prev_fa:"False alarms per detection",
+  r_ceiling:"The residual ceiling",
+  r_base_h:"Audit: does a trivial baseline beat the model?",
+  r_base_c:"AUROC of references using no deep learning, on the same Zero-Day classes.",
+  r_base_ok:"The model clearly outperforms trivial baselines.",
+  r_base_warn:"A trivial baseline matches the model: the separation is a dataset artefact, not evidence of generalisation.",
+  r_cmp_h:"One-class and supervised, same unseen families",
+  r_cmp_c:"Recall per family at the same 5 % false-alarm budget (results/contraste.json). The MS-Transformer publishes AUROC 0.8160 — it is not replayed online (torch exceeds Vercel function limits).",
+  r_figs:"Published figures",
+  d_h:"Analyse network traffic",
+  d_c:"Upload a flow CSV, or load the sample of 200 real flows. The retained detector scores each flow and flags those above the published threshold.",
+  d_upload:"Drop a .csv file (102 raw columns + label, or 77 network columns)",
+  d_sample:"▶ Load the sample (200 real flows)",
+  d_run:"▶ Analyse",
+  d_formats:"Accepted formats: 102 raw columns + an optional label column (direct analysis); or 77 network columns alone (system branch reconstructed, qualitative scores). Any other width is refused — scores would be meaningless.",
+  d_cap:"Online limit: ~2,000 flows per analysis. The file is compressed before sending (Vercel functions cap at ~4.5 MB), so a 26 MB CSV goes through. The Streamlit interface caps at 50,000; the verifier_lot.py script scores a whole file with no cap.",
+  d_parquet:"The file is a Parquet: the browser cannot read it. Convert it to CSV — pandas: df = pd.read_parquet('file.parquet'); df.to_csv('file.csv', index=False) — or open it in the Streamlit interface, which reads Parquet natively.",
+  d_frozen:"The threshold is frozen at the published operating point. The Streamlit interface recomputes it on the benign test batch with an adjustable slider.",
+  d_rebuilt:"System branch reconstructed (proxy_edr): the file held the 77 network columns but not the 25 system columns, which are never collected. Scores are qualitatively usable but not comparable to the thesis figure.",
+  d_sampled:"Random sample of {n} flows scored, out of the file's {tot} (Vercel function size limit). The verifier_lot.py script scores the whole file.",
+  d_nf:"{n} flows have a non-finite score and are excluded from the ranking.",
+  d_lab_found:"Labels read from column “{c}”: recall is measured on this batch.",
+  d_lab_none:"No label column: recall cannot be measured. Alert counts still are.",
+  d_flows:"Connections analysed", d_alerts:"Alerts", d_rate:"Alert rate",
+  d_recall:"Measured recall", d_fprm:"Measured false alarms",
+  d_thr_src:"Threshold: {s} — {src}",
+  d_fam:"Detection per family on this batch", d_fam_n:"Flows", d_fam_r:"Recall",
+  d_top:"The 50 most suspicious connections",
+  d_top_i:"#", d_top_s:"Score", d_top_v:"Verdict", d_top_l:"True label",
+  d_alarm:"⚠ ALARM", d_ok:"✓ no alarm",
+  d_running:"Analysis running…",
+  d_sample_note:"Bundled sample: 200 flows from a 600,000-flow extraction, whereas the thesis evaluation uses the 30,496-flow test set. The operating point does not transfer exactly from one extraction to another — the scores shown are the deployed detector's, not a reproduction of the thesis figure. To replay the published operating point, replace data/sample_demo.csv with 200 rows of your demo_sample.csv (30k set) — see vercel/README.md.",
+  m_enc_h:"Hierarchical tokenized encoder",
+  m_enc:"The 102 input variables are split into tokens: 4 for the network part, 5 for the EDR part. Two attention layers process each modality internally, then fuse them. The output is a 32-dimensional latent vector.",
+  m_ret_h:"The retained detector is not the transformer",
+  m_ret:"With identical classifier, seed and hyperparameters, adding the encoder's 32 dimensions drops AUROC from 0.9535 to 0.9361: the transformer does not act as a feature extractor. The detector deployed here is gradient boosting on the 77 network columns — the negative result is published, not hidden.",
+  m_maha_h:"The one-class score: Mahalanobis distance",
+  m_maha:"We compute the mean and covariance of latent vectors from <strong>healthy traffic only</strong>, then the distance of each new connection to that distribution. In this model the latent vectors are nearly collinear: Mahalanobis distance returns exactly the same figure on every subsample tested, where the cosine score was not reproducible.",
+  m_full:"The full interface (step-by-step path, flow replay, live comparison of the three detectors) runs under Streamlit — see the repository README, §7.",
+  fig_roc:"ROC curve — detection / false-alarm trade-off",
+  fig_rec:"Recall per Zero-Day family at the published threshold",
+  fig_conf:"Confusion matrix at the operating point",
+  fig_pr:"Precision / recall curve",
+  fig_roc_alt:"ROC curve of the retained detector; AUROC is shown in the cards above.",
+  fig_rec_alt:"Recall per family; the table above holds the same values.",
+  fig_conf_alt:"Confusion matrix; the cards above derive recall, false alarms and precision from it.",
+  fig_pr_alt:"Precision / recall curve at the published operating point.",
+  foot_prov:"Reproducible · CICIDS2017 dataset · seed 42 · supervised(HGB) model · Vercel adapter of interface v4.0",
+  foot_limits:"Research prototype, not a detection product. No uploaded data is retained: scoring happens in memory, the Vercel function filesystem is ephemeral.",
+  err_load:"Section not measurable: {e}. Figures come from results/ — if a file is missing, nothing is simulated.",
+  tab_demo:"Path",
+  pc_h:"Path — from opening the traffic to the report",
+  pc_intro:"Each step opens once the previous one produced a real result — never through a mere click. A padlock is clickable: it says what is missing.",
+  pc_prog:"Progress",
+  pc_prog_n:"{n} of 7 steps · true state of the data",
+  p1_t:"Open a traffic file", p1_d:"Open a network-flow file produced by CICFlowMeter, or the sample of 200 real flows.",
+  p2_t:"Choose the source", p2_d:"Choose what gets scored: your file, or the 200-flow sample.",
+  p3_t:"Read the result", p3_d:"Read the two boxes, then the three figures. In that order: they say what the score means, and what it does not.",
+  p4_t:"Follow one flow", p4_d:"Follow one flow from start to finish, to see what the decision rests on.",
+  p5_t:"Compare", p5_d:"Compare the three detectors on the same batch, with the same false-alarm budget.",
+  p6_t:"Export", p6_d:"Download this session's tables and figures.",
+  p7_t:"Report", p7_d:"Read back what this session did, in the order it happened.",
+  pc_step:"Step", pc_now:"current step", pc_done:"step done",
+  pc_read_h:"Path", pc_read_c:"Read top to bottom. A padlock is not a refusal: it is a step waiting for a measurement. A padlock is still clickable — it says what is missing.",
+  pc_missing:"An analysis is missing: no flow has been scored yet. Pick a source in step 1, then click Analyse.",
+  pc_missing_b:"A batch is missing from memory: the comparison uses what you just processed.",
+  pc_go1:"Go to step 1",
+  pc_means:"What it means", pc_means_b:"The score is a distance from normal traffic. The figures describe the batch **you opened**, not traffic in general.",
+  pc_nomeans:"What it does not mean", pc_nomeans_b:"An alert rate on your batch is not an alert rate on the network. The published figures come from the thesis test set: they are not replayed here.",
+  pc_mem_h:"What the path keeps", pc_mem_b:"Real measurements and settings — never an invented score.",
+  pc_prev:"Previous", pc_next:"Next", pc_next_why:"The next step has no result yet: it opens once the measurement exists.",
+  pc_s1_c:"Two ways to pick a source: a file, or the bundled sample.",
+  pc_legend:"Green says a measurement exists; the padlock says it is missing.",
+  pc_lock1:"A file is missing: upload a CSV or load the sample in step 1.",
+  pc_lock2:"An analysis is missing: pick a source in step 1, then click Analyse in step 2.",
+  pc_halt_a:"Checkpoint · an analysis exists",
+  pc_halt_b:"Checkpoint · the path is complete",
+  pc_halt_off:"Checkpoint · nothing yet",
+  pc_src:"Source loaded", pc_src_rows:"rows", pc_src_size:"bytes",
+  pc_analyze:"▶ Analyse",
+  pc_export:"Download the results (CSV)", pc_exported:"Exported",
+  pc_rep_h:"Session report",
+  pc_rep_none:"No analysis in this session: the registry fills up with every analysis you run.",
+  pc_rep_file:"File", pc_rep_when:"Time", pc_rep_n:"Flows", pc_rep_alerts:"Alerts",
+  pc_rep_recall:"Measured recall", pc_rep_thr:"Threshold",
+  pc_flow_pick:"Pick a flow in the table above to see its detail.",
+  pc_flow_score:"Score", pc_flow_verdict:"Verdict", pc_flow_label:"True label",
+  pc_flow_note:"The score shown is the one the detector just computed on this batch — nothing is recomputed here.",
+  pc_cur:"current", pc_open:"open", pc_lock:"locked",
+  pc_todo:"step to come",
+},
+};
+
+let LANG = "fr";
+const t = k => (T[LANG] && T[LANG][k]) || T.fr[k] || k;
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x, d = 4) => (x == null || !isFinite(x)) ? t("nm")
+  : (LANG === "fr" ? Number(x).toFixed(d).replace(".", ",") : Number(x).toFixed(d));
+const pc = (x, d = 2) => (x == null || !isFinite(x)) ? t("nm") : num(x * 100, d) + " %";
+const sci = x => (x == null || !isFinite(x)) ? t("nm")
+  : Number(x).toExponential(3).replace(".", LANG === "fr" ? "," : ".");
+
+let DATA = null;   // { metrics, perclass, contraste } ou null
+
+/* ── Chargement des résultats publiés ─────────────────────────────────── */
+async function fetchJSON(p) {
+  const r = await fetch(p);
+  if (!r.ok) throw new Error(p + " → HTTP " + r.status);
+  return r.json();
+}
+function parseCSV(text) {
+  const lines = text.trim().split("\n");
+  const hdr = lines[0].split(",");
+  return lines.slice(1).map(l => {
+    const cells = l.split(",");
+    const o = {};
+    hdr.forEach((h, i) => { o[h] = cells[i] === "" ? null : cells[i]; });
+    return o;
+  });
+}
+// Préparation du fichier avant l'envoi, côté navigateur.
+//
+// Les fonctions Vercel plafonnent à ~4,5 Mo. Un fichier CICIDS tient ~1,9 Ko
+// par flux : 26 Mo, soit ~14 000 flux — refusé d'emblée. Deux étages, dans
+// cet ordre, ramènent le corps sous la limite :
+//   1. échantillonnage aléatoire des lignes (même règle que le serveur :
+//      un tirage, jamais la tête du fichier, sinon un fichier trié ne
+//      montrerait qu'une classe) ;
+//   2. compression gzip (~2,3x sur un CSV de flux).
+// Le serveur applique le même plafond : il borne le nombre de lignes, et
+// l'échantillonnage ici évite juste d'envoyer des Mo inutiles.
+const MAX_ROWS_CLIENT = 2000;
+
+function sampleText(text, maxRows) {
+  const lines = text.split("\n");
+  const header = lines[0];
+  const body = lines.slice(1).filter(l => l.trim() !== "");
+  if (body.length <= maxRows) return { text, sampled: false };
+  const rng = mulberry32(0);
+  const idx = Array.from({ length: body.length }, (_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  const keep = idx.slice(0, maxRows).sort((a, b) => a - b);
+  return { text: [header, ...keep.map(i => body[i])].join("\n"), sampled: true };
+}
+
+// Générateur déterministe (graine fixe) : refaire l'analyse sur le même
+// fichier donne le même tirage, comme le random_state=0 du serveur.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Compression gzip côté navigateur. Repli : octets bruts, que le serveur
+// acceptera tant que le corps reste sous la limite.
+async function gzipText(text) {
+  if (typeof CompressionStream !== "function") return new TextEncoder().encode(text);
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function loadData() {
+  const [metrics, perclassText, contraste] = await Promise.all([
+    fetchJSON("api/results/metrics.json"),
+    fetch("api/results/metrics_per_class.csv").then(r => {
+      if (!r.ok) throw new Error("results/metrics_per_class.csv → HTTP " + r.status);
+      return r.text();
+    }),
+    fetchJSON("api/results/contraste.json"),
+  ]);
+  DATA = { metrics, perclass: parseCSV(perclassText), contraste };
+}
+
+/* ── Dérivés depuis la matrice de confusion publiée ───────────────────── */
+function derived() {
+  const g = DATA.metrics.global;
+  const cm = g.confusion;                 // [[tn, fp], [fn, tp]]
+  if (!cm) return null;
+  const [tn, fp] = cm[0], [fn, tp] = cm[1];
+  const fpr = fp / (fp + tn), tpr = tp / (tp + fn);
+  const prec = tp / (tp + fp);
+  const prevalence = [0.18, 0.05, 0.01, 0.001].map(p => {
+    const pr = (tpr * p) / (tpr * p + fpr * (1 - p));
+    return { p, prec: pr, ratio: (1 - pr) / pr };
+  });
+  return { tn, fp, fn, tp, fpr, tpr, prec, prevalence };
+}
+
+/* ── Rendu : vue d'ensemble ───────────────────────────────────────────── */
+function renderOverview() {
+  const g = DATA ? DATA.metrics.global : null;
+  const el = document.getElementById("sec-overview");
+  let facts = "";
+  if (g) {
+    facts = `<table><caption>${esc(t("o_dataset_h"))}</caption>
+      <thead><tr><th scope="col">·</th><th scope="col">${esc(t("d_flows"))}</th></tr></thead><tbody>
+      <tr><th scope="row">BENIGN</th><td>${num(g.n_benign, 0)}</td></tr>
+      <tr><th scope="row">Zero-Day</th><td>${num(g.n_anomaly, 0)}</td></tr>
+      <tr><th scope="row">Σ</th><td>${num(g.n_samples, 0)}</td></tr>
+      </tbody></table>
+      <p class="sub">${esc(t("o_frozen"))}</p>`;
+  } else {
+    facts = `<div class="note note-err">${esc(t("err_load").replace("{e}", "results/metrics.json"))}</div>`;
+  }
+  el.innerHTML = `
+    <h2>${esc(t("o_problem_h"))}</h2>
+    <p>${t("o_problem")}</p>
+    <h2>${esc(t("o_approach_h"))}</h2>
+    <p>${t("o_approach")}</p>
+    ${facts}`;
+}
+
+/* ── Rendu : résultats ────────────────────────────────────────────────── */
+function renderResults() {
+  const el = document.getElementById("sec-results");
+  if (!DATA) {
+    el.innerHTML = `<div class="note note-err">${esc(t("err_load").replace("{e}", "results/"))}</div>`;
+    return;
+  }
+  const g = DATA.metrics.global, d = derived();
+  const ci = g.auroc_ci95 || [null, null];
+
+  let kpis = "";
+  if (d) {
+    kpis = `<div class="kpis">
+      <div class="kpi"><div class="kpi-l">${esc(t("r_auroc"))}</div>
+        <div class="kpi-v">${num(g.auroc, 4)}</div>
+        <div class="kpi-s">[${num(ci[0], 4)} – ${num(ci[1], 4)}]</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("r_recall"))}</div>
+        <div class="kpi-v">${pc(d.tpr)}</div>
+        <div class="kpi-s">${num(d.tp, 0)} / ${num(d.tp + d.fn, 0)}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("r_fpr"))}</div>
+        <div class="kpi-v">${pc(d.fpr)}</div>
+        <div class="kpi-s">${num(d.fp, 0)} / ${num(d.fp + d.tn, 0)}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("r_prec"))}</div>
+        <div class="kpi-v">${pc(d.prec)}</div>
+        <div class="kpi-s">${num(d.tp, 0)} / ${num(d.tp + d.fp, 0)}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("r_thr"))}</div>
+        <div class="kpi-v" style="font-size:1.05rem">${sci(g.threshold)}</div>
+        <div class="kpi-s">${esc(g.threshold_method || "")} · FPR ${pc(g.target_fpr, 0)}</div></div>
+    </div>`;
+  }
+
+  // rappel par famille
+  let per = "";
+  if (DATA.perclass.length) {
+    per = `<h3>${esc(t("r_perclass"))}</h3>
+      <table><caption>${esc(t("r_perclass_c"))}</caption>
+      <thead><tr><th scope="col">${LANG === "fr" ? "Famille" : "Family"}</th>
+        <th scope="col">${esc(t("d_fam_n"))}</th><th scope="col">Type</th>
+        <th scope="col">${LANG === "fr" ? "Rappel" : "Recall"}</th></tr></thead><tbody>
+      ${DATA.perclass.map(r => `<tr><th scope="row">${esc(r.classe)}</th>
+        <td>${num(Number(r.n), 0)}</td><td>${esc(r.type)}</td>
+        <td>${r.type === "BENIGN" ? pc(Number(r.detection_rate)) + " ⚠" : pc(Number(r.recall))}</td></tr>`).join("")}
+      </tbody></table>`;
+  }
+
+  // prévalence (calculée depuis la confusion publiée)
+  let prev = "";
+  if (d) {
+    prev = `<h3>${esc(t("r_prev"))}</h3>
+      <table><caption>${esc(t("r_prev_c"))}</caption>
+      <thead><tr><th scope="col">${esc(t("r_prev_h"))}</th>
+        <th scope="col">${esc(t("r_prev_p"))}</th>
+        <th scope="col">${esc(t("r_prev_fa"))}</th></tr></thead><tbody>
+      ${d.prevalence.map(r => `<tr><th scope="row">${pc(r.p, r.p < 0.01 ? 1 : 0)}</th>
+        <td>${pc(r.prec)}</td><td>${num(r.ratio, 1)}</td></tr>`).join("")}
+      </tbody></table>`;
+  }
+
+  // plafond Bot
+  let ceiling = "";
+  const pl = g.plafond && g.plafond.Bot;
+  if (pl) {
+    ceiling = `<div class="note note-warn"><strong>${esc(t("r_ceiling"))}</strong> — Bot : ${pc(pl.plafond)} (${LANG === "fr" ? "plafond mesuré" : "measured ceiling"}, ${num(pl.obtenu, 4)} ${LANG === "fr" ? "obtenu" : "obtained"}). ${LANG === "fr"
+      ? "Le critère de 85 % est manqué ; le plafond a été établi sur douze configurations, jusqu'à 255 feuilles."
+      : "The 85 % criterion is missed; the ceiling was established across twelve configurations, up to 255 leaves."}</div>`;
+  }
+
+  // baselines triviales
+  let base = "";
+  const tb = DATA.metrics.trivial_baselines;
+  if (tb && Object.keys(tb).length) {
+    const rows = Object.entries(tb).map(([k, v]) =>
+      `<tr><th scope="row">${esc(k)}</th><td>${v.auroc == null ? "—" : num(v.auroc, 4)}</td></tr>`).join("");
+    const beaten = Object.values(tb).some(v => v.auroc != null && v.auroc >= (g.auroc || 0));
+    base = `<h3>${esc(t("r_base_h"))}</h3>
+      <table><caption>${esc(t("r_base_c"))}</caption>
+      <thead><tr><th scope="col">Méthode</th><th scope="col">AUROC</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="note ${beaten ? "note-warn" : ""}">${esc(beaten ? t("r_base_warn") : t("r_base_ok"))}</div>`;
+  }
+
+  // contraste one-class / supervisé
+  let cmp = "";
+  const c = DATA.contraste;
+  if (c && c.familles) {
+    cmp = `<h3>${esc(t("r_cmp_h"))}</h3>
+      <table><caption>${esc(t("r_cmp_c"))}</caption>
+      <thead><tr><th scope="col">${LANG === "fr" ? "Famille" : "Family"}</th>
+        <th scope="col">One-class</th><th scope="col">Supervisé</th>
+        <th scope="col">${esc(t("d_fam_n"))}</th></tr></thead><tbody>
+      ${Object.entries(c.familles).map(([f, v]) => `<tr><th scope="row">${esc(f)}</th>
+        <td>${pc(v.one_class)}</td><td>${pc(v.supervise)}</td>
+        <td>${num(v.n, 0)}</td></tr>`).join("")}
+      <tr><th scope="row">Σ</th><td>${pc(c.global.one_class)}</td>
+        <td>${pc(c.global.supervise)}</td><td>—</td></tr>
+      </tbody></table>`;
+  }
+
+  // figures
+  const figs = [
+    ["fig_roc.png", "fig_roc"],
+    ["fig_recall_class.png", "fig_rec"],
+    ["fig_confusion.png", "fig_conf"],
+    ["fig_pr.png", "fig_pr"],
+  ].map(([src, k]) => `<figure><img src="api/results/${src}" alt="${esc(t(k + "_alt"))}" loading="lazy">
+    <figcaption>${esc(t(k))}</figcaption></figure>`).join("");
+
+  el.innerHTML = `
+    <h2>${esc(t("r_head"))}</h2>
+    ${kpis}${per}${prev}${ceiling}${base}${cmp}
+    <h3>${esc(t("r_figs"))}</h3>${figs}`;
+}
+
+/* ── Rendu : parcours (port de l'interface Streamlit, app.py) ─────────── */
+/* Chaque étape s'ouvre quand la précédente a produit un résultat réel —
+   jamais par simple clic. Un cadenas se clique : il dit ce qui manque. */
+const P = { file: null, result: null, current: 1, exported: false, picked: null, when: null };
+const GATE = { 1: () => true, 2: () => !!P.file, 3: () => !!P.result,
+               4: () => !!P.result, 5: () => true, 6: () => !!P.result, 7: () => !!P.result };
+const DONE = { 1: () => !!P.file, 2: () => !!P.result, 3: () => !!P.result,
+               4: () => P.picked != null, 5: () => false, 6: () => P.exported,
+               7: () => !!P.result };
+const STEP_T = n => t("p" + n + "_t");
+const STEP_D = n => t("p" + n + "_d");
+
+const HALT_SVG = `<svg viewBox="0 0 40 40" aria-hidden="true">
+  <ellipse cx="20" cy="10" rx="12" ry="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="M8 10 v18 a12 4.5 0 0 0 24 0 V10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="M8 19 a12 4.5 0 0 0 24 0" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/>
+</svg>`;
+
+function renderDemo() {
+  const el = document.getElementById("sec-demo");
+  el.innerHTML = `
+    <h2>${esc(t("pc_h"))}</h2>
+    <p class="pc-do">${esc(t("pc_intro"))}</p>
+    <div class="pc-prog" id="pc-prog"></div>
+    <div class="pc-wrap">
+      <div class="pc-path" id="pc-path">
+        <div class="pc-path-h">${esc(t("pc_read_h"))}</div>
+        <div class="pc-path-l">${esc(t("pc_read_c"))}</div>
+        <div class="pc-path-list" id="pc-path-list"></div>
+        <div class="pc-legend" id="pc-legend"></div>
+      </div>
+      <div class="pc-panel" id="pc-panel" aria-live="polite"></div>
+    </div>`;
+  drawPath();
+  drawPanel();
+}
+
+function drawPath() {
+  const path = document.getElementById("pc-path");
+  const list = document.getElementById("pc-path-list");
+  if (!path || !list) return;
+  const doneN = [1, 2, 3, 4, 5, 6, 7].filter(n => GATE[n]()).length;
+  const prog = document.getElementById("pc-prog");
+  if (prog) {
+    prog.innerHTML = `<div class="pc-prog-l">${esc(t("pc_prog"))}</div>
+      <div class="pc-prog-b"><span style="width:${Math.round(doneN / 7 * 100)}%"></span></div>
+      <div class="pc-prog-l" style="margin-top:4px">${esc(t("pc_prog_n").replace("{n}", doneN))}</div>`;
+  }
+  let h = "";
+  for (let n = 1; n <= 7; n++) {
+    const locked = !GATE[n]();
+    const done = DONE[n]();
+    const cur = n === P.current;
+    const st = locked ? "lock" : done ? "done" : cur ? "cur" : "open";
+    const marque = locked ? "🔒" : (done && !cur) ? "✓" : String(n);
+    const stLab = locked ? t("pc_lock") : done ? t("pc_done") : cur ? t("pc_cur") : t("pc_open");
+    h += `<button class="pc-node ${st}" data-n="${n}"
+            aria-label="${esc(t("pc_step"))} ${n} · ${esc(STEP_T(n))} — ${esc(stLab)}">${marque}</button>
+          <div class="pc-lab"><b>${esc(STEP_T(n))}</b><span class="st">${esc(stLab)}</span></div>`;
+    if (n === 3) {
+      const on = !!P.result;
+      h += `<div class="pc-link${on ? " done" : ""}"></div>
+            <div class="pc-halt${on ? " on" : ""}" style="color:${on ? "var(--gold)" : "var(--fg-4)"}">
+              ${HALT_SVG}<span class="jl">${esc(on ? t("pc_halt_a") : t("pc_halt_off"))}</span></div>`;
+    } else if (n < 7) {
+      h += `<div class="pc-link${done ? " done" : ""}"></div>`;
+    } else {
+      const on = !!P.result && P.exported && P.picked != null;
+      h += `<div class="pc-link${on ? " done" : ""}"></div>
+            <div class="pc-halt${on ? " on" : ""}" style="color:${on ? "var(--gold)" : "var(--fg-4)"}">
+              ${HALT_SVG}<span class="jl">${esc(on ? t("pc_halt_b") : t("pc_halt_off"))}</span></div>`;
+    }
+  }
+  list.innerHTML = h;
+  path.querySelectorAll(".pc-node").forEach(b =>
+    b.addEventListener("click", () => { P.current = Number(b.dataset.n); drawPath(); drawPanel(); }));
+
+  const legend = document.getElementById("pc-legend");
+  if (legend) {
+    legend.innerHTML = `<span><b aria-hidden="true">✓</b> ${esc(t("pc_done"))}</span>
+      <span><b aria-hidden="true">●</b> ${esc(t("pc_now"))}</span>
+      <span><b aria-hidden="true">🔒</b> ${esc(t("pc_lock"))}</span>
+      <span class="pc-legend-n">${esc(t("pc_legend"))}</span>`;
+  }
+}
+
+function drawPanel() {
+  const panel = document.getElementById("pc-panel");
+  if (!panel) return;
+  const n = P.current;
+  const ouvert = GATE[n]();
+  const etat = ouvert ? t("pc_now") : t("pc_lock");
+  const head = `<div class="pc-panel-h">${esc(t("pc_step"))} ${n} · ${esc(etat)}</div>
+                <h3>${esc(STEP_T(n))}</h3>
+                <p class="pc-do">${esc(STEP_D(n))}</p>`;
+
+  if (!ouvert) {
+    panel.innerHTML = head + `<div class="pc-lock">
+      <div class="pc-lock-h">🔒 ${esc(t("pc_lock"))}</div>
+      <div>${esc(n === 2 ? t("pc_lock1") : t("pc_lock2"))}</div></div>
+      <div class="demo-form"><button class="btn btn-ghost" id="pc-go1" type="button">${esc(t("pc_go1"))}</button></div>`;
+    const g = panel.querySelector("#pc-go1");
+    if (g) g.addEventListener("click", () => { P.current = 1; drawPath(); drawPanel(); });
+    return;
+  }
+
+  const nav = `<div class="pc-nav">
+      <button class="btn btn-ghost" id="pc-prev" type="button"${n <= 1 ? " disabled" : ""}>← ${esc(t("pc_prev"))}</button>
+      <button class="btn" id="pc-next" type="button">${esc(t("pc_next"))} →</button>
+    </div>`;
+
+  const why = n < 7 && !GATE[n + 1] ? t("pc_next_why") : "";
+  panel.innerHTML = head + (PANELS[n] ? PANELS[n]() : "")
+    + nav + `<div id="pc-nav-why">${esc(why)}</div>`;
+
+  const bp = panel.querySelector("#pc-prev");
+  const bn = panel.querySelector("#pc-next");
+  if (bp) bp.addEventListener("click", () => { P.current = Math.max(1, n - 1); drawPath(); drawPanel(); });
+  if (bn) bn.addEventListener("click", () => {
+    const nx = Math.min(7, n + 1);
+    if (GATE[nx]) { P.current = nx; drawPath(); drawPanel(); }
+    else {
+      const why = panel.querySelector("#pc-nav-why");
+      if (why) why.textContent = t("pc_next_why");
+    }
+  });
+  wirePanel(n);
+}
+
+/* Contenu de chaque étape */
+const PANELS = {
+  1: () => `
+    <div class="demo-form">
+      <input type="file" id="pc-file" accept=".csv,text/csv" aria-label="${esc(t("d_upload"))}">
+      <button class="btn btn-ghost" id="pc-sample" type="button">${esc(t("d_sample"))}</button>
+    </div>
+    <p class="sub">${esc(t("d_formats"))}</p>
+    <div class="note">${esc(t("d_cap"))}<br>${esc(t("d_frozen"))}</div>
+    <div id="pc-msg" aria-live="polite"></div>`,
+
+  2: () => {
+    const f = P.file;
+    const rows = Math.max(0, f.text.split("\n").length - 1);
+    return `<p class="sub">${esc(t("pc_s1_c"))}</p>
+      <table>
+      <thead><tr><th scope="col">${esc(t("pc_src"))}</th><th scope="col">·</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">${esc(t("pc_rep_file"))}</th><td>${esc(f.name)}</td></tr>
+        <tr><th scope="row">${esc(t("pc_src_rows"))}</th><td>${num(rows, 0)}</td></tr>
+        <tr><th scope="row">${esc(t("pc_src_size"))}</th><td>${num(f.text.length, 0)}</td></tr>
+        <tr><th scope="row">${LANG === "fr" ? "Échantillon embarqué" : "Bundled sample"}</th>
+            <td>${f.sample ? "✓" : "—"}</td></tr>
+      </tbody></table>
+      <div class="demo-form"><button class="btn" id="pc-analyze" type="button">${esc(t("pc_analyze"))}</button></div>
+      ${f.sample ? `<div class="note note-warn">${esc(t("d_sample_note"))}</div>` : ""}
+      <div id="pc-msg" aria-live="polite"></div>`;
+  },
+
+  3: () => {
+    const j = P.result;
+    const verdict = j.alerts > 0
+      ? `<span class="verdict verdict-alarm">${esc(t("d_alarm"))}</span>`
+      : `<span class="verdict verdict-ok">${esc(t("d_ok"))}</span>`;
+    let h = `<div class="kpis">
+      <div class="kpi"><div class="kpi-l">${esc(t("d_flows"))}</div>
+        <div class="kpi-v">${num(j.n, 0)}</div><div class="kpi-s">${esc(j.detector)}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("d_alerts"))}</div>
+        <div class="kpi-v">${num(j.alerts, 0)}</div><div class="kpi-s">${verdict}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t("d_rate"))}</div>
+        <div class="kpi-v">${pc(j.rate)}</div>
+        <div class="kpi-s">${esc(t("d_thr_src").replace("{s}", sci(j.threshold)).replace("{src}", j.threshold_source))}</div></div>
+      ${j.measured_recall != null ? `<div class="kpi"><div class="kpi-l">${esc(t("d_recall"))}</div>
+        <div class="kpi-v">${pc(j.measured_recall)}</div>
+        <div class="kpi-s">${esc(t("d_lab_found").replace("{c}", j.label_column))}</div></div>` : ""}
+      ${j.measured_fpr != null ? `<div class="kpi"><div class="kpi-l">${esc(t("d_fprm"))}</div>
+        <div class="kpi-v">${pc(j.measured_fpr)}</div><div class="kpi-s">BENIGN</div></div>` : ""}
+    </div>`;
+    if (j.label_column == null) h += `<div class="note">${esc(t("d_lab_none"))}</div>`;
+    if (j.reconstructed) h += `<div class="note">${esc(t("d_rebuilt"))}</div>`;
+    if (j.sampled) h += `<div class="note">${esc(t("d_sampled")
+      .replace("{n}", num(j.n, 0))
+      .replace("{tot}", j.rows_total != null ? num(j.rows_total, 0) : num(j.n, 0)))}</div>`;
+    if (j.non_finite > 0) h += `<div class="note note-warn">${esc(t("d_nf").replace("{n}", j.non_finite))}</div>`;
+    if (j.families && Object.keys(j.families).length) {
+      h += `<h3>${esc(t("d_fam"))}</h3>
+        <table><thead><tr><th scope="col">${LANG === "fr" ? "Famille" : "Family"}</th>
+          <th scope="col">${esc(t("d_fam_n"))}</th><th scope="col">${esc(t("d_fam_r"))}</th></tr></thead>
+        <tbody>${Object.entries(j.families).map(([f, v]) =>
+          `<tr><th scope="row">${esc(f)}</th><td>${num(v.n, 0)}</td><td>${pc(v.recall)}</td></tr>`).join("")}
+        </tbody></table>`;
+    }
+    // Les deux lectures d'un même chiffre : un chiffre sans sa limite se lit
+    // comme une promesse.
+    h += `<div class="pc-pair">
+        <div class="note note-ok"><b>${esc(t("pc_means"))}</b><br>${esc(t("pc_means_b"))}</div>
+        <div class="note note-warn"><b>${esc(t("pc_nomeans"))}</b><br>${esc(t("pc_nomeans_b"))}</div>
+      </div>
+      <div class="note">${esc(t("pc_legend"))}</div>
+      <div class="note"><b>${esc(t("pc_mem_h"))}</b> — ${esc(t("pc_mem_b"))}</div>`;
+    return h;
+  },
+
+  4: () => {
+    const j = P.result;
+    let h = `<h3>${esc(t("d_top"))}</h3>
+      <table><thead><tr><th scope="col">${esc(t("d_top_i"))}</th>
+        <th scope="col">${esc(t("d_top_s"))}</th><th scope="col">${esc(t("d_top_v"))}</th>
+        <th scope="col">${esc(t("d_top_l"))}</th></tr></thead><tbody>
+      ${(j.top || []).map(r => `<tr data-i="${r.i}" style="cursor:pointer"><td>${r.i}</td>
+        <td>${sci(r.score)}</td>
+        <td>${r.alert ? '<span class="verdict verdict-alarm">' + esc(t("d_alarm")) + "</span>"
+                      : '<span class="verdict verdict-ok">' + esc(t("d_ok")) + "</span>"}</td>
+        <td>${r.label == null ? '<span class="na">' + esc(t("nm")) + "</span>" : esc(r.label)}</td></tr>`).join("")}
+      </tbody></table>
+      <div id="pc-flow">${P.picked != null ? flowDetail(P.picked) : `<p class="sub">${esc(t("pc_flow_pick"))}</p>`}</div>`;
+    return h;
+  },
+
+  5: () => {
+    if (!DATA || !DATA.contraste || !DATA.contraste.familles) {
+      return `<div class="note note-err">${esc(t("err_load").replace("{e}", "results/contraste.json"))}</div>`;
+    }
+    const c = DATA.contraste;
+    return `<table><caption>${esc(t("r_cmp_c"))}</caption>
+      <thead><tr><th scope="col">${LANG === "fr" ? "Famille" : "Family"}</th>
+        <th scope="col">One-class</th><th scope="col">Supervisé</th>
+        <th scope="col">${esc(t("d_fam_n"))}</th></tr></thead><tbody>
+      ${Object.entries(c.familles).map(([f, v]) => `<tr><th scope="row">${esc(f)}</th>
+        <td>${pc(v.one_class)}</td><td>${pc(v.supervise)}</td><td>${num(v.n, 0)}</td></tr>`).join("")}
+      <tr><th scope="row">Σ</th><td>${pc(c.global.one_class)}</td>
+        <td>${pc(c.global.supervise)}</td><td>—</td></tr></tbody></table>`;
+  },
+
+  6: () => `
+    <p class="pc-do">${esc(t("p6_d"))}</p>
+    <div class="demo-form">
+      <button class="btn" id="pc-export" type="button">${esc(t("pc_export"))}</button>
+      ${P.exported ? `<span class="verdict verdict-ok">✓ ${esc(t("pc_exported"))}</span>` : ""}
+    </div>`,
+
+  7: () => {
+    if (!P.result) return `<div class="note">${esc(t("pc_rep_none"))}</div>`;
+    const j = P.result;
+    return `<table>
+      <thead><tr><th scope="col">${esc(t("pc_rep_h"))}</th><th scope="col">·</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">${esc(t("pc_rep_file"))}</th><td>${esc(P.file.name)}${P.file.sample ? " (échantillon)" : ""}</td></tr>
+        <tr><th scope="row">${esc(t("pc_rep_when"))}</th><td>${esc(P.when || "—")}</td></tr>
+        <tr><th scope="row">${esc(t("pc_rep_n"))}</th><td>${num(j.n, 0)}</td></tr>
+        <tr><th scope="row">${esc(t("pc_rep_alerts"))}</th><td>${num(j.alerts, 0)} (${pc(j.rate)})</td></tr>
+        <tr><th scope="row">${esc(t("pc_rep_recall"))}</th>
+            <td>${j.measured_recall != null ? pc(j.measured_recall) : esc(t("nm"))}</td></tr>
+        <tr><th scope="row">${esc(t("pc_rep_thr"))}</th><td>${sci(j.threshold)}</td></tr>
+      </tbody></table>
+      <div class="note">${esc(t("d_frozen"))}</div>`;
+  },
+};
+
+function flowDetail(i) {
+  const r = (P.result.top || []).find(x => x.i === i);
+  if (!r) return "";
+  return `<div class="pc-flow">
+    <b>#${r.i}</b> — ${esc(t("pc_flow_score"))} : <b>${sci(r.score)}</b> ·
+    ${esc(t("pc_flow_verdict"))} :
+    ${r.alert ? '<span class="verdict verdict-alarm">' + esc(t("d_alarm")) + "</span>"
+              : '<span class="verdict verdict-ok">' + esc(t("d_ok")) + "</span>"} ·
+    ${esc(t("pc_flow_label"))} :
+    ${r.label == null ? esc(t("nm")) : "<b>" + esc(r.label) + "</b>"}
+    <div class="sub" style="margin-top:.4rem">${esc(t("pc_flow_note"))}</div>
+  </div>`;
+}
+
+/* Interactions du panneau courant */
+function wirePanel(n) {
+  const panel = document.getElementById("pc-panel");
+  if (!panel) return;
+  const msg = panel.querySelector("#pc-msg");
+
+  if (n === 1) {
+    const fi = panel.querySelector("#pc-file");
+    const bs = panel.querySelector("#pc-sample");
+    if (fi) fi.addEventListener("change", async () => {
+      const f = fi.files && fi.files[0];
+      if (!f) return;
+      // Un Parquet est binaire : lire son texte produirait des colonnes
+      // absurdes plutôt qu'une erreur claire. On refuse d'abord.
+      if (/\.parquet$/i.test(f.name)) {
+        if (msg) msg.innerHTML = `<div class="note note-err">${esc(t("d_parquet"))}</div>`;
+        fi.value = "";
+        return;
+      }
+      if (msg) msg.innerHTML = `<div class="note">${esc(t("d_running"))}</div>`;
+      try {
+        const text = await f.text();
+        P.file = { text, name: f.name, sample: false };
+        P.result = null; P.picked = null; P.exported = false;
+        P.current = 2; drawPath(); drawPanel();
+      } catch (e) {
+        if (msg) msg.innerHTML = `<div class="note note-err">${esc(e.message)}</div>`;
+      }
+    });
+    if (bs) bs.addEventListener("click", async () => {
+      if (msg) msg.innerHTML = `<div class="note">${esc(t("d_running"))}</div>`;
+      try {
+        const r = await fetch("api/data/sample_demo.csv");
+        if (!r.ok) throw new Error("data/sample_demo.csv → HTTP " + r.status);
+        P.file = { text: await r.text(), name: "sample_demo.csv", sample: true };
+        P.result = null; P.picked = null; P.exported = false;
+        P.current = 2; drawPath(); drawPanel();
+      } catch (e) {
+        if (msg) msg.innerHTML = `<div class="note note-err">${esc(e.message)}</div>`;
+      }
+    });
+  }
+
+  if (n === 2) {
+    const ba = panel.querySelector("#pc-analyze");
+    if (ba) ba.addEventListener("click", async () => {
+      if (msg) msg.innerHTML = `<div class="note">${esc(t("d_running"))}</div>`;
+      ba.disabled = true;
+      try {
+        // Le fichier est réduit puis compressé AVANT l'envoi : les fonctions
+        // Vercel plafonnent à 4,5 Mo, et un CSV de 26 Mo ne passe jamais.
+        const prepared = sampleText(P.file.text, MAX_ROWS_CLIENT);
+        const body = await gzipText(prepared.text);
+        const headers = { "Content-Type": "text/csv" };
+        // On n'annonce gzip que si le corps l'est réellement.
+        if (typeof CompressionStream === "function") headers["Content-Encoding"] = "gzip";
+        const r = await fetch("api/score", { method: "POST", headers, body });
+        const j = await r.json().catch(() => ({ detail: "Réponse illisible de l'API" }));
+        if (!r.ok) throw new Error(j.detail || ("HTTP " + r.status));
+        // On dit ce qui a réellement été noté : un tirage côté navigateur
+        // compte, et le lecteur doit pouvoir le voir.
+        if (prepared.sampled) {
+          j.sampled = true;
+          j.sampled_client = true;
+          j.rows_total = P.file.text.split("\n").filter(l => l.trim() !== "").length - 1;
+        }
+        P.result = j;
+        P.when = new Date().toLocaleTimeString(LANG === "fr" ? "fr-FR" : "en-GB");
+        P.current = 3; drawPath(); drawPanel();
+      } catch (e) {
+        ba.disabled = false;
+        if (msg) msg.innerHTML = `<div class="note note-err">${esc(e.message)}</div>`;
+      }
+    });
+  }
+
+  if (n === 4) {
+    panel.querySelectorAll("tr[data-i]").forEach(tr =>
+      tr.addEventListener("click", () => {
+        P.picked = Number(tr.dataset.i);
+        const box = panel.querySelector("#pc-flow");
+        if (box) box.innerHTML = flowDetail(P.picked);
+        drawPath();
+      }));
+  }
+
+  if (n === 6) {
+    const be = panel.querySelector("#pc-export");
+    if (be) be.addEventListener("click", () => {
+      const j = P.result;
+      const lines = [
+        "# MS-Transformer — résultats de session (adaptateur Vercel)",
+        `# fichier,${P.file.name}`,
+        `# heure,${P.when || ""}`,
+        `# seuil,${j.threshold},${j.threshold_source}`,
+        "",
+        "flux,alertes,taux,rappel_mesure,fausses_alertes_mesurees",
+        [j.n, j.alerts, j.rate, j.measured_recall ?? "", j.measured_fpr ?? ""].join(","),
+        "",
+        "index,score,alerte,etiquette",
+        ...(j.top || []).map(r => [r.i, r.score, r.alert, r.label ?? ""].join(",")),
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "resultats_session.csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      P.exported = true; drawPath(); drawPanel();
+    });
+  }
+}
+
+/* ── Rendu : méthode ──────────────────────────────────────────────────── */
+function renderMethod() {
+  const el = document.getElementById("sec-method");
+  el.innerHTML = `
+    <h2>${esc(t("m_enc_h"))}</h2>
+    <p>${t("m_enc")}</p>
+    <h2>${esc(t("m_ret_h"))}</h2>
+    <p>${esc(t("m_ret"))}</p>
+    <h2>${esc(t("m_maha_h"))}</h2>
+    <p>${t("m_maha")}</p>
+    <div class="note">${esc(t("m_full"))}</div>`;
+}
+
+/* ── Langue, onglets, initialisation ──────────────────────────────────── */
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.getElementById("lang-fr").setAttribute("aria-pressed", LANG === "fr");
+  document.getElementById("lang-en").setAttribute("aria-pressed", LANG === "en");
+  document.getElementById("foot-prov").textContent = t("foot_prov");
+  renderOverview(); renderResults(); renderMethod(); renderDemo();
+}
+function selectTab(id) {
+  ["overview", "results", "demo", "method"].forEach(k => {
+    document.getElementById("tab-" + k).setAttribute("aria-selected", k === id);
+    document.getElementById("sec-" + k).hidden = k !== id;
+  });
+}
+document.querySelectorAll(".tabs button").forEach(b =>
+  b.addEventListener("click", () => selectTab(b.id.replace("tab-", ""))));
+document.getElementById("lang-fr").addEventListener("click", () => { LANG = "fr"; applyLang(); });
+document.getElementById("lang-en").addEventListener("click", () => { LANG = "en"; applyLang(); });
+
+loadData()
+  .catch(e => { DATA = null; console.error(e); })
+  .finally(() => { applyLang(); selectTab("overview"); });
+</script>
+</body>
+</html>

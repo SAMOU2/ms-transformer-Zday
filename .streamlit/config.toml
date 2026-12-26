@@ -1,0 +1,26 @@
+# ══════════════════════════════════════════════════════════════════════
+#  Configuration Streamlit — déploiement en ligne
+# ══════════════════════════════════════════════════════════════════════
+#  L'application est un serveur persistant (WebSocket) : elle ne s'exécute
+#  pas en fonction serverless (Vercel → PYTHON_ENTRYPOINT_NOT_FOUND). Elle
+#  tourne sur Streamlit Community Cloud, Render, ou tout hôte capable de
+#  lancer `streamlit run app.py`.
+#
+#  Le port est fourni par l'hébergeur : Render le passe avec
+#  `--server.port $PORT` (voir render.yaml) ; Community Cloud le gère
+#  lui-même. Les options ci-dessous rendent l'interface accessible derrière
+#  un proxy inverse, comme le recommandent les guides de déploiement
+#  Streamlit (CORS et XSRF désactivés côté Streamlit, le proxy gère TLS).
+
+[server]
+headless = true
+address = "0.0.0.0"
+enableCORS = false
+enableXsrfProtection = false
+maxUploadSize = 200
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"

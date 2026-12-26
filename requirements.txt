@@ -1,3 +1,9 @@
+# Dépendances de l'interface (app.py) et du pipeline.
+#
+# torch est très lourd : sur Render, render.yaml installe d'abord la roue
+# CPU (download.pytorch.org/whl/cpu) avant requirements.txt, pour éviter
+# les bibliothèques CUDA (~2,5 Go) que la roue PyPI Linux embarque.
+# Sur Streamlit Community Cloud, la roue PyPI est installée telle quelle.
 pandas
 numpy
 scikit-learn

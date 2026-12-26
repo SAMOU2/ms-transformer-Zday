@@ -1,0 +1,24 @@
+# L'adaptateur Vercel vit dans vercel/ (point d'entrée : pyproject.toml,
+# [tool.vercel] entrypoint). Le reste du dépôt — interface Streamlit,
+# pipeline, données volumineuses — n'est pas nécessaire à la fonction
+# serverless et alourdirait le bundle (limite : 500 Mo décompressé).
+#
+# Chemins ancrés à la racine (/) : vercel/public/data/ et vercel/models/
+# sont conservés, la fonction en a besoin à l'exécution.
+/app.py
+/model_ms.py
+/01_data_preparation.py
+/02_model_training.py
+/03_evaluation.py
+/04_ablation.py
+/diagnostic.py
+/experiments/
+/data/
+/models/
+/models_600k_copy/
+/SOUTENANCE.md
+/explication PDF.pdf
+/maquette_ui_ux_v2.svg
+/.streamlit/
+/render.yaml
+/requirements.txt

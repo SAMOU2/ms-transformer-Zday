@@ -605,6 +605,94 @@ mesuré quand elle existe, et son absence est signalée comme « non mesurable �
 L'évaluation affiche systématiquement l'**audit de baselines triviales** avant tout
 commentaire de résultat. Ce n'est pas optionnel : un score sans baseline ne veut rien dire.
 
+### Déploiement en ligne
+
+**Vercel ne peut pas héberger l'interface Streamlit.** Son constructeur Python
+(`@vercel/python`) voit `app.py` + `requirements.txt` et attend une fonction
+serverless exportant `app`, `application` ou `handler` — d'où l'erreur
+`PYTHON_ENTRYPOINT_NOT_FOUND`. Streamlit est un serveur persistant avec
+WebSocket : il ne s'exécute pas en fonction serverless. Ajouter une variable
+`app = …` bidon ferait passer le build au vert, mais l'interface resterait
+inatteignable — ce n'est pas une solution. **Vercel reste possible via un
+adaptateur** (`vercel/`, voir plus bas).
+
+Deux hébergements conviennent pour l'interface complète, sans réécriture :
+
+| | Streamlit Community Cloud | Render |
+|---|---|---|
+| Coût | gratuit | gratuit (512 Mo, s'éteint après 15 min d'inactivité) |
+| Fichier de configuration | aucun | `render.yaml` (fourni) |
+| Mise en route | [share.streamlit.io](https://share.streamlit.io) → *New app* → dépôt, branche, chemin `app.py` | dashboard → *New* → *Blueprint* → ce dépôt |
+
+**Deux fichiers de données sont obligatoires avant le premier déploiement.**
+L'interface vérifie au démarrage que `data/processed/X_test.npy` et
+`y_test.npy` existent et correspondent au modèle ; sinon elle s'arrête avec
+un message explicite. Ces fichiers sont exclus de Git par défaut
+(`.gitignore`, ~45 Mo) : il faut les copier depuis la machine où
+`01_data_preparation.py` a été exécuté, puis les committer — les exceptions
+du `.gitignore` sont déjà prévues :
+
+```bash
+cp <machine-locale>/data/processed/X_test.npy data/processed/
+cp <machine-locale>/data/processed/y_test.npy data/processed/
+git add data/processed/X_test.npy data/processed/y_test.npy
+git commit -m "Données de démonstration pour le déploiement en ligne"
+git push
+```
+
+`data/processed/demo_sample.csv` (lot de 20 000 flux prêt à téléverser dans
+l'onglet Démonstration) suit le même principe ; il est facultatif mais rend
+le mode « Importer un fichier » utilisable sans préparer de CSV.
+
+Deux fichiers de modèle facultatifs complètent l'onglet Comparaison :
+`models/features_maha.npz` (détecteur one-class) et `models/mahalanobis.npz`
+(score du MS-Transformer). Sans eux, les lignes correspondantes s'affichent
+« non mesurable » avec leur cause — l'interface ne simule rien. Pour les
+produire, depuis la machine locale, puis les commiter :
+
+```bash
+py 03_evaluation.py --score features --target-fpr 0.09   # features_maha.npz
+py 03_evaluation.py --score maha --target-fpr 0.09       # mahalanobis.npz
+git add models/features_maha.npz models/mahalanobis.npz
+```
+
+Limites connues une fois en ligne :
+
+- le disque de l'hébergeur est **éphémère** : les écritures de session
+  (`data/history_livre.csv`) sont perdues au redémarrage ;
+- le collecteur CICFlowMeter n'existe pas sur l'hébergeur : le mode « direct »
+  reste vide, et l'interface l'annonce au lieu de simuler ;
+- le plan gratuit Render (512 Mo) peut manquer de mémoire avec torch chargé ;
+  le plan starter lève cette limite.
+
+### Vercel — via l'adaptateur `vercel/`
+
+Vercel n'exécute pas Streamlit, mais il exécute une API FastAPI et sert des
+fichiers statiques. Le dossier `vercel/` est un **adaptateur** : une API
+(`api/index.py`) qui rejoue le détecteur retenu avec exactement le même
+prétraitement que `app.py`, et une page (`public/index.html`) qui lit les
+résultats publiés dans `public/results/` — aucun chiffre n'est écrit en dur.
+
+Mise en route : importer le dépôt sur Vercel et déployer — **aucun réglage
+dans le dashboard n'est nécessaire**. Le `pyproject.toml` à la racine pointe
+explicitement l'adaptateur (`[tool.vercel] entrypoint =
+"vercel.api.index:app"`, la correction suggérée par le message d'erreur de
+Vercel), liste les dépendances de l'API, `.vercelignore` exclut du bundle
+l'interface Streamlit et les données volumineuses, `.python-version` épingle
+Python 3.12 et `vercel.json` garantit la présence des artefacts
+(`includeFiles`) dans le bundle de la fonction. Alternative :
+*Settings → General → Root Directory → `vercel`* pour servir `public/`
+depuis le CDN. Détails, limites et rafraîchissement des copies :
+`vercel/README.md`.
+
+Ce que l'adaptateur ne fait pas : l'interface complète (parcours en étapes,
+rejeu, comparaison live des trois détecteurs) reste sur Community Cloud ou
+Render ; les modes MS-Transformer et one-class ne sont pas rejoués en ligne
+(torch hors limite de taille des fonctions Vercel, et
+`models/features_maha.npz` absent du dépôt) — leurs chiffres publiés sont
+affichés, pas recalculés. Le seuil est gelé au point de fonctionnement publié
+(l'interface Streamlit, elle, le recalcule sur le lot bénin de test).
+
 ---
 
 ## 8. Expériences négatives conservées
